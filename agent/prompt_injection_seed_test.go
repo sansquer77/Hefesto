@@ -7,6 +7,7 @@ import "testing"
 func TestPromptSeedsDoNotCarryInjectionBlock(t *testing.T) {
 	seeds := BuiltinPromptSeeds()
 	seeds["reporter"] = ReporterDefaultPrompt
+	seeds["auditor"] = AuditorDefaultPrompt
 	for name, tmpl := range seeds {
 		if strings.Contains(tmpl, untrustedContentRules) {
 			t.Errorf("%s seed still carries the untrusted-content block in its editable body", name)
@@ -28,6 +29,7 @@ func TestInjectionTailSurvivesPromptOverride(t *testing.T) {
 		"auto":      chatSystem("auto", "/data", "/work"),
 		"pentest":   chatSystem("pentest", "/data", "/work"),
 		"reporter":  chatSystem("reporter", "/data", "/work"),
+		"auditor":   chatSystem(AuditorAgentKey, "/data", "/work"),
 		"custom":    chatSystem("custom-assistant", "/data", "/work"),
 	}
 	for role, sys := range content {
@@ -74,6 +76,7 @@ func TestInjectionTailNotDuplicated(t *testing.T) {
 			"auto":      chatSystem("auto", "/data", "/work"),
 			"pentest":   chatSystem("pentest", "/data", "/work"),
 			"reporter":  chatSystem("reporter", "/data", "/work"),
+			"auditor":   chatSystem(AuditorAgentKey, "/data", "/work"),
 			"custom":    chatSystem("custom-assistant", "/data", "/work"),
 		}
 	}

@@ -123,7 +123,7 @@ func readApplied(t *testing.T, d *DB) []appliedMigration {
 // embedded migration is recorded with the SHA-256 of its file.
 func assertEmbeddedApplied(t *testing.T, d *DB) []appliedMigration {
 	t.Helper()
-	for _, table := range []string{"llm_records", "llm_usage"} {
+	for _, table := range []string{"llm_records", "llm_usage", "environment_kill_chain_reports"} {
 		var exists bool
 		if err := d.QueryRow(`SELECT to_regclass($1) IS NOT NULL`, table).Scan(&exists); err != nil {
 			t.Fatal(err)
@@ -132,13 +132,30 @@ func assertEmbeddedApplied(t *testing.T, d *DB) []appliedMigration {
 			t.Errorf("table %s missing after Open", table)
 		}
 	}
+	var findingUpdatedAt bool
+	if err := d.QueryRow(`
+		SELECT EXISTS (
+			SELECT 1 FROM information_schema.columns
+			WHERE table_schema = current_schema()
+			  AND table_name = 'findings'
+			  AND column_name = 'updated_at')`).Scan(&findingUpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if !findingUpdatedAt {
+		t.Error("findings.updated_at missing after migration")
+	}
 	applied := readApplied(t, d)
 	want := []struct {
 		version int
 		name    string
-	}{{1, llmRecordsMigration}, {2, llmUsageMigration}, {3, "0003_task_scope_icp_index.sql"}}
+	}{
+		{1, llmRecordsMigration},
+		{2, llmUsageMigration},
+		{3, "0003_task_scope_icp_index.sql"},
+		{4, "0004_environment_kill_chain_report.sql"},
+	}
 	if len(applied) != len(want) {
-		t.Fatalf("schema_migrations = %+v, want versions 1 to 3", applied)
+		t.Fatalf("schema_migrations = %+v, want versions 1 to 4", applied)
 	}
 	for i, w := range want {
 		content, err := fs.ReadFile(migrationsFS(), w.name)

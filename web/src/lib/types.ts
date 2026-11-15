@@ -569,6 +569,15 @@ export interface FindingStats {
   tasks: FindingTaskOption[];
 }
 
+export interface EnvironmentKillChainReport {
+  report: string;
+  finding_count: number;
+  current_finding_count?: number;
+  source_updated_at?: string;
+  current_source_updated_at?: string;
+  updated_at?: string;
+}
+
 // FindingTaskOption is one entry of the findings page's "by task" filter dropdown: tasks
 // with vulnerabilities (an empty description means the task was deleted; the frontend falls back to showing the id) and their vulnerability counts.
 export interface FindingTaskOption {

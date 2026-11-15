@@ -34,6 +34,7 @@ import type {
   DeleteTaskOptions,
   DeleteTaskResult,
   Edge,
+  EnvironmentKillChainReport,
   EvidenceBodyPreview,
   ExplorationNodePage,
   ExplorationNodeQuery,
@@ -569,6 +570,7 @@ export const api = {
   findingAssetTree: (q: Omit<FindingQuery, "page" | "pageSize">) =>
     get<FindingAssetTree>(`/exploration/findings/asset-tree?${findingFilterParams(q).toString()}`),
   findingStats: () => get<FindingStats>("/exploration/findings/stats"),
+  environmentKillChainReport: () => get<EnvironmentKillChainReport>("/exploration/kill-chain-report"),
   // exportFindings triggers the findings page export and downloads the file. scope=selected
   // sends ids (a finding_id list); scope=filtered sends the current filters (the FindingQuery filter fields); scope=all ignores filters.
   exportFindings: async (opts: {

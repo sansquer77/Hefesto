@@ -83,9 +83,8 @@ func chatWorkDirSpec(workDir string) string {
 
 // chatSystem renders the DB-managed prompt body for agentKey. Custom agents have
 // no per-key in-code default, so DefaultAssistantPrompt is the render fallback.
-// Every chat agent, built-in or custom, can read target-derived content through
-// WebFetch or Bash, so all of them get the code-owned untrusted-content tail
-// after the editable body.
+// All chat agents get the code-owned untrusted-content tail after the editable
+// body; the environment Auditor is separately restricted to recorded findings.
 func chatSystem(agentKey, dataDir, workDir string) string {
 	body := renderSystem(agentKey, DefaultAssistantPrompt, chatVars{DataDir: dataDir, Now: nowStr()})
 	body += untrustedContentTail(body)
@@ -110,7 +109,7 @@ type chatVars struct{ DataDir, Now string }
 func (c *ChatAgent) Chat(ctx context.Context, agentKey, sessionID, message string, maxTurns int, maxDuration time.Duration, webSearch bool, emit func(db.Activity)) (string, error) {
 	// gate the global web-search opts by this agent's own flag.
 	ws := c.webSearch
-	if !webSearch {
+	if !webSearch || agentKey == AuditorAgentKey {
 		ws.Enabled = false
 	}
 
@@ -124,16 +123,24 @@ func (c *ChatAgent) Chat(ctx context.Context, agentKey, sessionID, message strin
 	// visible skills/MCP and lets the DB tools table filter/override. DefaultTools
 	// have no tools-table rows, so they always pass through.
 	base := actool.DefaultTools()
+	if agentKey == AuditorAgentKey {
+		// The Auditor gets only its dedicated read-inventory/save-report tools.
+		base = nil
+	}
 	ctx = WithRunInfo(ctx, RunInfo{SessionID: sessionID})
 	tools, def, cleanup := AugmentTools(ctx, agentKey, base)
 	defer cleanup()
 
 	system, boundary := deferredSystem(chatSystem(agentKey, c.workDir, sessionWorkDir), def)
+	chatTools := tools
+	if agentKey != AuditorAgentKey {
+		chatTools = withWebFetch(ctx, tools, c.proxyAddr, c.proxyCACert)
+	}
 	opts := agentcore.Options{
 		Provider:        c.prov,
 		SystemPrompt:    system,
 		DynamicBoundary: boundary,
-		Tools:           withWebFetch(ctx, tools, c.proxyAddr, c.proxyCACert), // WebFetch: routed through the recording proxy for tracing; loads the proxy CA to verify MITM-resigned HTTPS certificates; every redirect hop is gated
+		Tools:           chatTools, // WebFetch is omitted for the least-privilege Auditor
 		DeferredTools:   def.Deferred,
 		UnlockSet:       def.Unlock,
 		PermissionMode:  permission.ModeBypass,

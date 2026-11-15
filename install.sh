@@ -20,7 +20,7 @@ json_str(){
 # sed_repl escapes $1 for the replacement side of s|...|...|: \, | and &.
 sed_repl(){ printf '%s' "$1" | sed 's/[\\|&]/\\&/g'; }
 
-# ── docker environment check / auto-install ───────────────────
+# ── docker environment check ───────────────────
 ensure_docker(){
   if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
     ok "docker and docker compose detected"; return
@@ -28,13 +28,7 @@ ensure_docker(){
   warn "docker / docker compose not detected"
   case "$(uname -s)" in
     Linux)
-      if [ "$(ask 'Install Docker automatically? (y/n)' y)" = y ]; then
-        curl -fsSL https://get.docker.com | sh
-        sudo usermod -aG docker "$USER" || true
-        ok "Docker installed (re-login required for the group change to take effect)"
-      else
-        die "please install docker yourself and retry"
-      fi ;;
+      die "install Docker Engine and the Compose plugin from your distribution's trusted packages, then retry (https://docs.docker.com/engine/install/)" ;;
     Darwin) die "on macOS please install Docker Desktop: https://www.docker.com/products/docker-desktop/" ;;
     *)      die "please install docker yourself and retry" ;;
   esac

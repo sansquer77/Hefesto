@@ -214,6 +214,11 @@ worker remains confined to the intent it claimed.
   finding to `Fixed` automatically. Original evidence and reports are preserved.
 - **Reports and exports**: findings, evidence and task archives, with traffic snapshots kept
   encrypted at rest.
+- **Environment Auditor**: on demand from Chat, consolidates findings from every task into a
+  persistent Cyber Kill Chain report on the global Findings page. It groups evidence by attack
+  phase and provides a cautious event chronology; original finding severity, status and
+  verification remain unchanged. The inventory and evidence excerpts are sent to the LLM profile
+  selected for that chat, so use a local profile when findings must not leave the environment.
 
 ### Control without slowing down
 
@@ -285,9 +290,11 @@ cd ARTEX
 ./install.sh
 ```
 
-The script detects or installs Docker, then offers **① all-Docker** (writes `.env`, runs
+The script checks for Docker, then offers **① all-Docker** (writes `.env`, runs
 `docker compose up -d --build`) or **② local build and run** (generates `config.json`, builds the
-embedded binary, starts it).
+embedded binary, starts it). It does not install Docker automatically; install Docker Engine and
+the Compose plugin from your distribution's trusted packages first if you choose the Docker
+option ([installation instructions](https://docs.docker.com/engine/install/)).
 
 Open **http://localhost:8787**; `/setup` asks for the one-time setup token printed at startup
 (`docker compose logs artex | grep "Setup token"`).

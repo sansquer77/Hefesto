@@ -379,9 +379,16 @@ function DraftChat({
   const [sending, setSending] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
 
-  // default the agent to Auto once agents load.
+  // Honor an agent requested by a deep link (e.g. the Findings page's Auditor
+  // shortcut); otherwise default to Auto once agents load.
   React.useEffect(() => {
-    if (!agentKey && agents.some((a) => a.key === "auto")) setAgentKey("auto");
+    if (agentKey || agents.length === 0) return;
+    const requested = new URLSearchParams(window.location.search).get("agent");
+    if (requested && agents.some((a) => a.key === requested)) {
+      setAgentKey(requested);
+    } else if (agents.some((a) => a.key === "auto")) {
+      setAgentKey("auto");
+    }
   }, [agentKey, agents]);
 
   const agent = agents.find((a) => a.key === agentKey);

@@ -91,3 +91,28 @@ func TestAssembleVisibleSkill(t *testing.T) {
 		t.Fatalf("AugmentTools should surface the Skill meta-tool")
 	}
 }
+
+func TestAuditorAugmentIsLeastPrivilege(t *testing.T) {
+	hostToolsCalled := false
+	wireAgentAugment(nil, "", func() ([]actool.CoreTool, map[string][]string) {
+		hostToolsCalled = true
+		return nil, nil
+	})
+	t.Cleanup(func() { agent.SetToolAugment(nil) })
+
+	extra, _, cleanup := agent.ToolAugment()(context.Background(), agent.AuditorAgentKey)
+	defer cleanup()
+	if len(extra) != 2 {
+		t.Fatalf("Auditor tools = %d, want only inventory and report persistence", len(extra))
+	}
+	names := map[string]bool{}
+	for _, tool := range extra {
+		names[tool.Name()] = true
+	}
+	if hostToolsCalled {
+		t.Fatal("Auditor initialized generic host tools")
+	}
+	if !names["list_environment_findings"] || !names["save_environment_kill_chain_report"] {
+		t.Fatalf("unexpected Auditor tools: %v", names)
+	}
+}

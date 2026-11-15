@@ -54,6 +54,7 @@ import type {
 import { cn } from "@/lib/utils";
 
 import { AssetTree, assetPathOf } from "./_components/asset-tree";
+import { KillChainReportPanel } from "./_components/kill-chain-report";
 import {
   FINDING_STATUSES,
   type FindingEdit,
@@ -855,6 +856,7 @@ export default function FindingsPage() {
           </TabsList>
         </Tabs>
       </div>
+      <KillChainReportPanel />
       <div className="flex flex-1 flex-col gap-4 md:gap-6">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           {statCards.map((stat) => {

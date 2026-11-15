@@ -37,6 +37,25 @@ async function getConfig() {
   return { serverUrl: serverUrl.replace(/\/+$/, ""), token };
 }
 
+function validateServerUrl(serverUrl) {
+  let url;
+  try {
+    url = new URL(serverUrl);
+  } catch {
+    return "Enter a valid ARTEX URL.";
+  }
+  if (url.username || url.password) return "ARTEX URL must not contain credentials.";
+  if (url.protocol === "https:") return "";
+  const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const octets = hostname.split(".");
+  const isLoopbackIPv4 = octets.length === 4 &&
+    octets.every((part) => /^(0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255) &&
+    Number(octets[0]) === 127;
+  const isLoopback = hostname === "localhost" || hostname === "::1" || isLoopbackIPv4;
+  if (url.protocol === "http:" && isLoopback) return "";
+  return "Use HTTPS for remote ARTEX servers. HTTP is allowed only on localhost or a loopback IP.";
+}
+
 async function getActiveTabId() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   return tab ? tab.id : null;
@@ -48,6 +67,8 @@ async function start() {
   if (!serverUrl || !token) {
     return { ok: false, error: "Set the ARTEX URL and token first." };
   }
+  const urlError = validateServerUrl(serverUrl);
+  if (urlError) return { ok: false, error: urlError };
   const tabId = await getActiveTabId();
   if (tabId == null) return { ok: false, error: "No active tab." };
   try {
@@ -133,12 +154,19 @@ async function flush() {
     await saveState();
     return;
   }
+  const urlError = validateServerUrl(serverUrl);
+  if (urlError) {
+    session.lastError = urlError;
+    await saveState();
+    return;
+  }
   const batch = session.queue.splice(0, FLUSH_AT);
   try {
     const res = await fetch(`${serverUrl}/api/traffic/ingest`, {
       method: "POST",
       headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ exchanges: batch }),
+      redirect: "error",
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const out = await res.json();
