@@ -2,6 +2,9 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
+	"log"
+	"sync"
 
 	"github.com/Autumn-27/artex/db"
 )
@@ -16,10 +19,71 @@ import (
 //
 // Zero value = attribution unknown; every consumer must treat it as optional.
 type RunInfo struct {
+	AgentKey      string // built-in or configured agent key
 	TaskID        int64  // task registry id; 0 for non-task runs (chat sessions)
 	ExplorationID int64  // exploration id; 0 when unknown
 	IntentID      int64  // worker's intent node; 0 for planner/mainagent/chat
 	SessionID     string // chat conversation id; empty for task runs
+}
+
+type ActionEvent struct {
+	AgentKey      string
+	TaskID        int64
+	ExplorationID int64
+	IntentID      int64
+	SessionID     string
+	Tool          string
+	ToolUseID     string
+	Phase         string
+	Status        string
+	IsError       bool
+	Input         json.RawMessage
+	Output        string
+}
+
+type ActionObserver interface {
+	Record(ActionEvent) error
+}
+
+var actionObserverState struct {
+	sync.RWMutex
+	observer ActionObserver
+}
+
+func SetActionObserver(observer ActionObserver) {
+	actionObserverState.Lock()
+	actionObserverState.observer = observer
+	actionObserverState.Unlock()
+}
+
+func actionObserver() ActionObserver {
+	actionObserverState.RLock()
+	defer actionObserverState.RUnlock()
+	return actionObserverState.observer
+}
+
+func observeAction(ctx context.Context, event ActionEvent) {
+	observer := actionObserver()
+	if observer == nil {
+		return
+	}
+	info := RunInfoFrom(ctx)
+	event.AgentKey = info.AgentKey
+	if event.AgentKey == AuditorAgentKey {
+		return
+	}
+	event.TaskID = info.TaskID
+	event.ExplorationID = info.ExplorationID
+	event.IntentID = info.IntentID
+	event.SessionID = info.SessionID
+	if err := observer.Record(event); err != nil {
+		logActionObserverError(event, err)
+	}
+}
+
+func logActionObserverError(event ActionEvent, err error) {
+	log.Printf("[audit] failed to persist agent event (agent=%q phase=%q tool=%q): %v",
+		event.AgentKey, event.Phase, event.Tool, err)
 }
 
 // explorationID reads a store's exploration id, tolerating a nil store (planner and

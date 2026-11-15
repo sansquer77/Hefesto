@@ -191,6 +191,20 @@ worker remains confined to the intent it claimed.
 
 - **Recording MITM proxy** (`:8788`) with a generated CA: every Bash/HTTP tool call is traced, and
   request/response evidence can be bound to a finding.
+- **Independent local agent audit trail**: agent tool requests and their returned results are also
+  appended to a separate SQLite ledger at `data/audit/actions.sqlite`, outside PostgreSQL. The
+  ledger covers every agent except the Environment Auditor, uses restrictive local file permissions,
+  rejects ordinary row updates/deletes, and chains event hashes so recorded-row changes can be
+  detected from the UI. It is observation-only: logging errors are surfaced in the backend log and
+  exposed as a degraded status in the UI, but never change or block an agent action. Credential-like
+  fields and common token/header patterns are redacted; input and output are each capped at 16 KiB.
+  Redaction is best-effort, so treat this file as sensitive.
+- **Audit trail limits**: this records agent tool-call boundaries, not every syscall, child-process
+  action, or network packet. A privileged administrator of the same host can alter or remove both
+  the ledger and its local hash chain. It detects in-place and interior-chain changes, but cannot
+  detect tail truncation without an external checkpoint; it is not a signed, externally anchored
+  archive. Use host-level monitoring or an independently controlled checkpoint when that threat is
+  in scope.
 - **Browser extension** (`extension/`) for authenticated targets: log in once (captcha, email OTP,
   2FA included), capture the session, and the requests/responses land in the same traffic store.
 

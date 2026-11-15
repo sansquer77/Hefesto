@@ -1499,6 +1499,37 @@ export interface ToolStat {
   errors: number;
 }
 
+export interface AuditTrailRecord {
+  id: number;
+  event: {
+    agent_key: string;
+    task_id?: number;
+    exploration_id?: number;
+    intent_id?: number;
+    session_id?: string;
+    tool: string;
+    tool_use_id: string;
+    phase: "requested" | "result" | "unknown";
+    status: string;
+    is_error?: boolean;
+    input?: string;
+    output?: string;
+    redacted?: boolean;
+    truncated?: boolean;
+    recorded_at: string;
+  };
+  previous_hash: string;
+  hash: string;
+}
+
+export interface AuditTrailIntegrity {
+  valid: boolean;
+  events: number;
+  head_hash: string;
+  first_bad_id?: number;
+  verified_at: string;
+}
+
 // ---- LLM recording ----
 export interface LLMRecordItem {
   id: number;

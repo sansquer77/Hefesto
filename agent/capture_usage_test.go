@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"iter"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/llm"
+	"github.com/Autumn-27/norma/tool"
 )
 
 type captureUsageProvider struct {
@@ -108,5 +110,64 @@ func assertCapturedResultUsage(t *testing.T, activities []db.Activity, input, ou
 	}
 	if results != 1 {
 		t.Fatalf("result activity count=%d, activities=%+v", results, activities)
+	}
+}
+
+type actionObserverCapture struct {
+	events []ActionEvent
+}
+
+func (c *actionObserverCapture) Record(event ActionEvent) error {
+	c.events = append(c.events, event)
+	return nil
+}
+
+func TestCaptureRunObservesToolLifecycleButNotAuditor(t *testing.T) {
+	observer := &actionObserverCapture{}
+	SetActionObserver(observer)
+	t.Cleanup(func() { SetActionObserver(nil) })
+
+	turn := 0
+	provider := captureUsageProvider{stream: func(_ context.Context, yield func(llm.StreamEvent, error) bool) {
+		turn++
+		events := []llm.StreamEvent{{Type: llm.SETextDelta, Text: "done"}, {Type: llm.SEMessageDelta, StopReason: "end_turn"}}
+		if turn == 1 {
+			events = []llm.StreamEvent{
+				{Type: llm.SEToolUseStart, ToolID: "audit-call", ToolName: "AuditProbe"},
+				{Type: llm.SEToolInputJSON, Text: `{"value":"request"}`},
+				{Type: llm.SEMessageDelta, StopReason: "tool_use"},
+			}
+		}
+		for _, event := range events {
+			if !yield(event, nil) {
+				return
+			}
+		}
+	}}
+	probe := tool.Build(tool.Spec{
+		Name: "AuditProbe", Schema: map[string]any{"type": "object"},
+		Run: func(context.Context, json.RawMessage, *tool.ToolContext) (tool.Result, error) {
+			return tool.Text("observed result"), nil
+		},
+	})
+	ctx := WithRunInfo(context.Background(), RunInfo{AgentKey: "worker", TaskID: 17, ExplorationID: 18, IntentID: 19})
+	if _, _, err := captureRun(ctx, agentcore.Options{Provider: provider, Tools: []tool.CoreTool{probe}, MaxTurns: 2}, "test", nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(observer.events) != 2 {
+		t.Fatalf("recorded %d events, want request and result", len(observer.events))
+	}
+	request, result := observer.events[0], observer.events[1]
+	if request.AgentKey != "worker" || request.TaskID != 17 || request.ExplorationID != 18 ||
+		request.IntentID != 19 || request.Phase != "requested" || request.ToolUseID != "audit-call" {
+		t.Fatalf("unexpected request event: %+v", request)
+	}
+	if result.Phase != "result" || result.Status != "succeeded" || result.Output != "observed result" {
+		t.Fatalf("unexpected result event: %+v", result)
+	}
+
+	observeAction(WithRunInfo(context.Background(), RunInfo{AgentKey: AuditorAgentKey}), ActionEvent{Tool: "Read", Phase: "requested"})
+	if len(observer.events) != 2 {
+		t.Fatalf("Auditor event was recorded: %+v", observer.events[2:])
 	}
 }

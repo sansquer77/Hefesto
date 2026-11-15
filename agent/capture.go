@@ -37,6 +37,18 @@ func captureRun(ctx context.Context, opts agentcore.Options, input string, emit 
 func captureRunSession(ctx context.Context, s *agentcore.Session, input string, emit func(db.Activity)) (string, harness.TerminalReason, error) {
 	ctx, auditTrace := intercept.WithTrace(ctx, input, approvalHistory(s.Messages()))
 	defer auditTrace.Finish()
+	type pendingToolCall struct {
+		name string
+	}
+	pendingCalls := make(map[string]pendingToolCall)
+	defer func() {
+		for id, call := range pendingCalls {
+			observeAction(ctx, ActionEvent{
+				Tool: call.name, ToolUseID: id, Phase: "unknown", Status: "unknown",
+				Output: "No tool result was received before this agent run ended.",
+			})
+		}
+	}()
 	var reason harness.TerminalReason
 	rec := func(r db.Activity) {
 		if r.Kind == "text" || r.Kind == "tool_result" {
@@ -98,6 +110,11 @@ func captureRunSession(ctx context.Context, s *agentcore.Session, input string, 
 			in := string(ev.ToolUse.Input)
 			lastTool.start(ev.ToolUse.ID, ev.ToolUse.Name, in)
 			auditTrace.Start(ev.ToolUse.ID, ev.ToolUse.Name, ev.ToolUse.Input)
+			pendingCalls[ev.ToolUse.ID] = pendingToolCall{name: ev.ToolUse.Name}
+			observeAction(ctx, ActionEvent{
+				Tool: ev.ToolUse.Name, ToolUseID: ev.ToolUse.ID, Phase: "requested", Status: "requested",
+				Input: ev.ToolUse.Input,
+			})
 			rec(db.Activity{Kind: "tool_use", Tool: ev.ToolUse.Name, ToolUseID: ev.ToolUse.ID,
 				Summary: ev.ToolUse.Name + " " + firstLine(in, 200), Detail: in})
 		case harness.KindToolResult:
@@ -108,6 +125,16 @@ func captureRunSession(ctx context.Context, s *agentcore.Session, input string, 
 			out := blocksText(ev.ToolResult.Content)
 			lastTool.done(ev.ToolResult.ToolUseID)
 			auditTrace.Complete(ev.ToolResult.ToolUseID, out, ev.ToolResult.IsError)
+			status := "succeeded"
+			if ev.ToolResult.IsError {
+				status = "failed"
+			}
+			observeAction(ctx, ActionEvent{
+				Tool: toolNames[ev.ToolResult.ToolUseID], ToolUseID: ev.ToolResult.ToolUseID,
+				Phase: "result", Status: status, IsError: ev.ToolResult.IsError,
+				Output: out,
+			})
+			delete(pendingCalls, ev.ToolResult.ToolUseID)
 			rec(db.Activity{Kind: "tool_result", Tool: toolNames[ev.ToolResult.ToolUseID], ToolUseID: ev.ToolResult.ToolUseID,
 				IsError: ev.ToolResult.IsError, Summary: firstLine(out, 200), Detail: out})
 		case harness.KindText:

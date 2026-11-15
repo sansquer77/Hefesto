@@ -828,6 +828,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/traffic/ingest", s.ingestTraffic)
 	mux.HandleFunc("GET /api/commands", s.pgListCommands)
 	mux.HandleFunc("GET /api/commands/stats", s.pgToolStats) // aggregate call counts per tool
+	mux.HandleFunc("GET /api/audit/actions/status", s.getActionAuditStatus)
+	mux.HandleFunc("GET /api/audit/actions", s.getActionAuditEvents)
+	mux.HandleFunc("GET /api/audit/actions/verify", s.verifyActionAudit)
 	mux.HandleFunc("GET /api/llm/records", s.pgListLLMRecords)
 	mux.HandleFunc("DELETE /api/llm/records", s.pgDeleteLLMRecords)
 	mux.HandleFunc("GET /api/llm/records/tasks", s.pgLLMTasks)

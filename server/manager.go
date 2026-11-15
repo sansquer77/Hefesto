@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/audittrail"
 	"github.com/Autumn-27/artex/config"
 	pgdb "github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/egress"
@@ -246,12 +247,15 @@ type DeleteTaskResult struct {
 // Manager owns the PostgreSQL data source (asset graph + every task's exploration
 // graph + config) and the in-memory set of task handles.
 type Manager struct {
-	dir         string
-	pg          *pgdb.DB
-	assets      *pgdb.AssetStore
-	traffic     *traffic.Traffic       // process-wide recording proxy (may be nil)
-	enrich      *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
-	interceptor *intercept.Interceptor // user-configured tool-call interception rules
+	dir           string
+	pg            *pgdb.DB
+	assets        *pgdb.AssetStore
+	traffic       *traffic.Traffic       // process-wide recording proxy (may be nil)
+	auditLedger   *audittrail.Ledger     // separate local SQLite action ledger (may be nil)
+	auditErr      error
+	auditFailures atomic.Int64
+	enrich        *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
+	interceptor   *intercept.Interceptor // user-configured tool-call interception rules
 
 	companyMu sync.Mutex // serializes task/company-scope commits with live handle registration
 	// taskStateMu preserves commit order between PostgreSQL lifecycle writes and
@@ -450,6 +454,15 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 			}()
 		}
 	}
+	ledger, auditErr := audittrail.Open(filepath.Join(dir, "audit", "actions.sqlite"))
+	if auditErr != nil {
+		log.Printf("[audit] local action ledger unavailable: %v", auditErr)
+		agent.SetActionObserver(nil)
+	} else {
+		m.auditLedger = ledger
+		agent.SetActionObserver(m)
+	}
+	m.auditErr = auditErr
 	// Asset auto-completion engine (§5): HTTP probes routed through the recording
 	// proxy (via m.ProxyAddr, which honors the traffic-capture toggle).
 	m.trafficOn = pg.GetBool(settingTrafficCapture, false)
@@ -846,8 +859,15 @@ func (m *Manager) SetGlobalProxy(raw string) error {
 func (m *Manager) Close() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	agent.SetActionObserver(nil)
 	if m.traffic != nil {
 		m.traffic.Close()
+	}
+	if m.auditLedger != nil {
+		if err := m.auditLedger.Close(); err != nil {
+			_ = m.pg.Close()
+			return err
+		}
 	}
 	return m.pg.Close()
 }

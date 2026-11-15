@@ -19,6 +19,8 @@ import type {
   TaskCredential,
   TaskCredentialInput,
   Audit,
+  AuditTrailIntegrity,
+  AuditTrailRecord,
   BatchCategoryItem,
   BatchControlItem,
   ChatAttachment,
@@ -1309,6 +1311,23 @@ export const api = {
     if (params?.q) sp.set("q", params.q);
     return get<{ stats: ToolStat[] }>(`/commands/stats?${sp}`);
   },
+  auditTrailStatus: () =>
+    get<{
+      enabled: boolean;
+      storage?: string;
+      relative_path?: string;
+      total?: number;
+      degraded?: boolean;
+      write_failures?: number;
+      error?: string;
+    }>("/audit/actions/status"),
+  auditTrailEvents: (params?: { beforeId?: number; limit?: number }) => {
+    const sp = new URLSearchParams();
+    if (params?.beforeId) sp.set("before_id", String(params.beforeId));
+    sp.set("limit", String(params?.limit ?? 50));
+    return get<{ events: AuditTrailRecord[]; total: number }>(`/audit/actions?${sp}`);
+  },
+  verifyAuditTrail: () => get<AuditTrailIntegrity>("/audit/actions/verify"),
 
   // ---- LLM records ----
   llmRecords: (params?: { model?: string; session?: string; task?: string; page?: number; size?: number }) => {

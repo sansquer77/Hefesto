@@ -127,7 +127,7 @@ func (c *ChatAgent) Chat(ctx context.Context, agentKey, sessionID, message strin
 		// The Auditor gets only its dedicated read-inventory/save-report tools.
 		base = nil
 	}
-	ctx = WithRunInfo(ctx, RunInfo{SessionID: sessionID})
+	ctx = WithRunInfo(ctx, RunInfo{AgentKey: agentKey, SessionID: sessionID})
 	tools, def, cleanup := AugmentTools(ctx, agentKey, base)
 	defer cleanup()
 

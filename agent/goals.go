@@ -146,6 +146,7 @@ func DecomposeGoalsWithProvider(ctx context.Context, prov llm.Provider, dataDir,
 	if d := strings.TrimSpace(desc); d != "" {
 		userMsg += "\n\nTask description (background information, may include target scope / flag count / engagement notes; for reference only — do not invent anything it does not mention):\n" + d
 	}
+	ctx = WithRunInfo(ctx, RunInfo{AgentKey: "goals", TaskID: taskID, ExplorationID: explorationID(ts)})
 	// Use captureRun so every LLM step is emitted as an activity record (visible in
 	// the plan tab under the round-0 marker). Falls back gracefully when emit is nil.
 	captureEmit := func(r db.Activity) {

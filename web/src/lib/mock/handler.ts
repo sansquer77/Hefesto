@@ -2230,6 +2230,16 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/gc") return { removed: 0 };
 
   // ── Tool execution history ──
+  if (path === "/audit/actions/status" && m === "GET")
+    return { enabled: true, storage: "local SQLite", relative_path: "audit/actions.sqlite", total: 0, degraded: false, write_failures: 0 };
+  if (path === "/audit/actions/verify" && m === "GET")
+    return {
+      valid: true,
+      events: 0,
+      head_hash: "0000000000000000000000000000000000000000000000000000000000000000",
+      verified_at: new Date().toISOString(),
+    };
+  if (path === "/audit/actions" && m === "GET") return { events: [], total: 0 };
   if (path === "/commands" && m === "GET") return { commands: D.commandRecords, total: D.commandRecords.length };
   if (path === "/commands/stats" && m === "GET") {
     const tally = new Map<string, { tool: string; total: number; errors: number }>();
