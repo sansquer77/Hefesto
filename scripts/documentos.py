@@ -14,6 +14,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph
 from governanca import MARK, NOTICE, check, digest, read_file, require, canonical_hash
 
+LOGO = Path(__file__).parent / "painel_web/hefesto.jpg"
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 PROMPT = "e86b23b0fa1436f3570fcf042383df375d9347967097013e6371e065c1a25ebf"
 MODEL = "74ce458abfe32f7345d69be636712fc9d5a3700c7d936b339209dbaee7958d1c"
@@ -50,6 +51,11 @@ def put(table, row, col, text):
 def prepare(strategy):
     doc, _ = sources()
     require(strategy.strip() and strategy.strip() != PLACEHOLDER, "Informe a estratégia aprovada.")
+    header = doc.sections[0].header.paragraphs[0]
+    logo = header.add_run()
+    logo.add_picture(str(LOGO), width=Pt(30))
+    logo.add_text("  ")
+    header.runs[0]._r.addprevious(logo._r)
     put(doc.tables[1], 1, 0, strategy)
     return save_doc(doc)
 
@@ -234,10 +240,12 @@ def pdf(title, blocks):
         canvas.rect(0, 788, 596, 54, fill=1, stroke=0)
         canvas.setFillColorRGB(1, .44, .04)
         canvas.rect(0, 786, 596, 2, fill=1, stroke=0)
+        canvas.drawImage(str(LOGO), 43, 790, width=50, height=50)
+        canvas.setFillColorRGB(1, .44, .04)
         canvas.setFont("Helvetica-Bold", 13)
-        canvas.drawString(48, 809, "HEFESTO")
+        canvas.drawString(100, 809, "HEFESTO")
         canvas.setFillColorRGB(1, 1, 1)
-        canvas.drawString(124, 809, "Auditoria Interna")
+        canvas.drawString(178, 809, "Auditoria Interna")
         canvas.setFillColorRGB(.29, .30, .34)
         canvas.setFont("Helvetica", 9)
         canvas.drawString(48, 32, MARK + "    |    Confidencial    |    Uso interno")

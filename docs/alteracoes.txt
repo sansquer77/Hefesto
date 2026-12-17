@@ -1,334 +1,70 @@
-M	.dockerignore
-M	.env.example
-M	.github/scripts/bot.sh
-M	.github/workflows/ci.yml
-M	.github/workflows/release.yml
-M	.gitignore
-M	CHANGELOG.md
-M	Dockerfile
-M	README.md
-M	RSI.md
-M	SECURITY.md
-M	agent/agentic_guards_test.go
-M	agent/auto_scope_hygiene_test.go
-M	agent/bbot_ingest_tool_pg_test.go
-M	agent/blackboard_inheritance_test.go
-M	agent/budget.go
-M	agent/budget_test.go
-M	agent/capture.go
-M	agent/capture_approval_test.go
-M	agent/capture_usage_test.go
-M	agent/chat.go
-M	agent/coldgraph.go
-M	agent/coldgraph_test.go
-M	agent/compaction.go
-M	agent/constraints.go
-M	agent/coverage_ledger.go
-M	agent/coverage_ledger_test.go
-M	agent/data_envelope.go
-M	agent/data_envelope_test.go
-M	agent/fact_provenance_test.go
-M	agent/finding_reasoning_test.go
-M	agent/finding_recorder.go
-M	agent/finding_recorder_test.go
-M	agent/finding_workflow.go
-M	agent/goals.go
-M	agent/hooks_reach_test.go
-M	agent/insert_assets_test.go
-M	agent/mainagent.go
-M	agent/noise_profile.go
-M	agent/noise_profile_test.go
-M	agent/planner.go
-M	agent/promptcatalog.go
-M	agent/provider.go
-M	agent/provider_capture_e2e_test.go
-M	agent/provider_capture_test.go
-M	agent/provider_env_test.go
-M	agent/proxyenv_test.go
-M	agent/review_context_test.go
-M	agent/runinfo.go
-M	agent/scan_ingest.go
-M	agent/scan_ingest_tool.go
-M	agent/scan_ingest_tool_pg_test.go
-M	agent/session_test.go
-M	agent/side_questions.go
-M	agent/side_questions_test.go
-M	agent/stagnation_test.go
-M	agent/target_gate_tools_test.go
-M	agent/testmain_test.go
-M	agent/toolcatalog.go
-M	agent/toolrag.go
-M	agent/tools.go
-M	agent/tools_creds.go
-M	agent/tools_digest.go
-M	agent/tools_insert.go
-M	agent/tools_overview_test.go
-M	agent/untrusted_boundary.go
-M	agent/untrusted_boundary_test.go
-M	agent/user_agent_test.go
-M	agent/webfetch.go
-M	agent/webfetch_dialer_test.go
-M	agent/webfetch_egress_test.go
-M	agent/webfetch_redirect_test.go
-M	agent/worker.go
-M	audittrail/ledger.go
-M	build.sh
-R084	cmd/artex/main.go	cmd/hefesto/main.go
-R093	cmd/artex/main_test.go	cmd/hefesto/main_test.go
-M	config.example.json
-M	config/config.go
-M	config/config_test.go
-M	db/db.go
-M	db/finding_traffic.go
-M	db/intercept_source_test.go
-M	db/notification.go
-M	db/notification_test.go
-M	db/schema.sql
-M	db/secrets.go
-M	db/secrets_test.go
-M	db/side_questions.go
-M	db/side_questions_test.go
-M	db/target_pins_test.go
-M	db/tools_secrets_test.go
-M	dev.sh
-M	docker-compose.bench.yml
-M	docker-compose.yml
-M	docs/ai-pr-review-technology.md
-M	docs/rsi-lessons.md
-M	docs/vulnerability-traffic-evidence.md
-M	egress/current_test.go
-M	egress/egress.go
-M	egress/egress_test.go
-M	egress/pace.go
-M	egress/pace_test.go
-M	enrich/enrich.go
-M	evidence/store.go
-M	evidence/store_test.go
-M	evidence/testmain_test.go
-M	extension/background.js
-M	extension/manifest.json
-M	extension/popup.html
-M	go.mod
-M	guard/argv_test.go
-M	guard/guard.go
-M	guard/guard_test.go
-M	guard/judge_precedence_test.go
-M	guard/target_gate_test.go
-M	guard/testmain_test.go
-M	install.sh
-M	intercept/alwaysallow_denylist_test.go
-M	intercept/argv_test.go
-M	intercept/closed_judge.go
-M	intercept/enrich_probe_test.go
-M	intercept/intercept.go
-M	intercept/review_context_test.go
-M	intercept/target_declared_test.go
-M	intercept/target_dial.go
-M	intercept/target_dial_pg_test.go
-M	intercept/target_dial_test.go
-M	intercept/target_exempt.go
-M	intercept/target_exempt_test.go
-M	intercept/target_gate.go
-M	intercept/target_gate_pg_test.go
-M	intercept/target_gate_test.go
-M	intercept/target_redirect.go
-M	intercept/target_redirect_test.go
-M	intercept/target_rendered_test.go
-M	intercept/target_request.go
-M	intercept/target_request_test.go
-M	intercept/target_resolve.go
-M	intercept/testmain_test.go
-M	intercept/trace.go
-M	intercept/trace_test.go
-M	llmrec/llmrec.go
-M	llmrec/llmrec_test.go
-M	llmrec/testmain_test.go
-M	mcphttp/client.go
-M	notify/channels_test.go
-M	notify/email_test.go
-M	notify/http.go
-M	notify/limits_test.go
-M	report/findings.go
-M	report/report.go
-M	report/report_test.go
-M	reset-password.sh
-M	scripts/backup.sh
-M	scripts/benchmark/README.md
-M	scripts/benchmark/drost.py
-M	scripts/benchmark/run_bench.py
-M	scripts/posture_check.py
-M	server/action_audit.go
-M	server/ask_operator.go
-M	server/ask_operator_test.go
-M	server/assembly.go
-M	server/assembly_test.go
-M	server/asset_intercept.go
-M	server/assets.go
-M	server/assets_scope_test.go
-M	server/auth.go
-M	server/broadcast.go
-M	server/chat_llm_resolve_test.go
-M	server/chat_mentions.go
-M	server/chat_mentions_test.go
-M	server/chatupload.go
-M	server/claim_heartbeat_test.go
-M	server/commands.go
-M	server/constraints_api.go
-M	server/conversations.go
-M	server/core_test.go
-M	server/cost_ledger_test.go
-M	server/customtool.go
-M	server/customtool_dial_test.go
-M	server/customtool_target_gate_test.go
-M	server/dto.go
-M	server/engine.go
-M	server/engine_budget.go
-M	server/engine_budget_test.go
-M	server/engine_cancelcause_test.go
-M	server/engine_timeout.go
-M	server/env_scrub.go
-M	server/env_scrub_test.go
-M	server/environment_kill_chain.go
-M	server/fact_source_schema_test.go
-M	server/finding_reasoning_test.go
-M	server/finding_retests.go
-M	server/finding_retests_test.go
-M	server/finding_traffic.go
-M	server/finding_traffic_export.go
-M	server/finding_traffic_test.go
-M	server/finding_verification.go
-M	server/finding_verification_decode_test.go
-M	server/finding_verification_test.go
-M	server/finding_workflow.go
-M	server/finding_workflow_test.go
-M	server/findings_groups.go
-M	server/findings_groups_test.go
-M	server/goals.go
-M	server/goals_api.go
-M	server/inheritance_api_test.go
-M	server/inheritance_dto_test.go
-M	server/intent_intervention.go
-M	server/intercept.go
-M	server/intercept_always_allow_pg_test.go
-M	server/intercept_argv_test.go
-M	server/intercept_batch_decide_test.go
-M	server/intercept_decided_by_test.go
-M	server/intercept_detail_test.go
-M	server/intercept_filter_test.go
-M	server/intercept_live_test.go
-M	server/intercept_review_test.go
-M	server/lessons.go
-M	server/lessons_test.go
-M	server/llm_key_endpoint_test.go
-M	server/llm_ollama_test.go
-M	server/llm_test_fallback_test.go
-M	server/llmpool.go
-M	server/llmrec_raw_test.go
-M	server/llmretry.go
-M	server/llmretry_test.go
-M	server/login_limit.go
-M	server/login_limit_test.go
-M	server/logsink.go
-M	server/manager.go
-M	server/manager_delete_files_test.go
-M	server/mcp_health_test.go
-M	server/mcpdiscover.go
-M	server/noise.go
-M	server/noise_settings_test.go
-M	server/notifier.go
-M	server/notify_api.go
-M	server/notify_api_test.go
-M	server/orchestration.go
-M	server/planner_quiet_test.go
-M	server/platform_tools.go
-M	server/prompt_vars_test.go
-M	server/scheduler.go
-M	server/secrets_api_test.go
-M	server/server.go
-M	server/server_mgmt.go
-M	server/side_questions.go
-M	server/side_questions_test.go
-M	server/skill_usage.go
-M	server/sync_scopesentry.go
-M	server/target_gate_flag_test.go
-M	server/target_gate_scope_test.go
-M	server/target_gate_wiring_test.go
-M	server/target_redirect_test.go
-M	server/task_admission_test.go
-M	server/task_archive_package.go
-M	server/task_archive_package_test.go
-M	server/task_archives.go
-M	server/task_assets.go
-M	server/task_categories.go
-M	server/task_control.go
-M	server/task_credentials.go
-M	server/task_credentials_test.go
-M	server/task_delete_barrier_test.go
-M	server/task_end_reason_test.go
-M	server/task_intercept.go
-M	server/task_llm.go
-M	server/task_llm_escalation_test.go
-M	server/task_llm_test.go
-M	server/task_metadata.go
-M	server/task_outcome_test.go
-M	server/task_resolution.go
-M	server/task_scope_description_test.go
-M	server/task_templates.go
-M	server/task_templates_test.go
-M	server/testmain_test.go
-M	server/tool_usage.go
-M	server/tool_usage_test.go
-M	server/tools_secrets_api_test.go
-M	server/tools_wire_test.go
-M	server/traffic_ingest.go
-M	server/traffic_ingest_test.go
-M	server/triggers.go
-M	server/update_check.go
-M	server/update_check_test.go
-M	server/webui_stub.go
-M	sidequestion/CONTEXT_BUDGET.md
-M	sidequestion/README.md
-M	sidequestion/VALIDATION.md
-M	sidequestion/sidequestion_test.go
-M	sidequestion/validation-2026-09-10.json
-M	skills/bbot-recon/SKILL.md
-M	skills/edr-bypass-re/SKILL.md
-M	start.bat
-M	start.sh
-M	traffic/external.go
-M	traffic/pace.go
-M	traffic/pace_test.go
-M	traffic/traffic.go
-M	update.sh
-M	web/package-lock.json
-M	web/package.json
-M	web/src/app/(auth)/login/page.tsx
-M	web/src/app/(auth)/setup/page.tsx
-M	web/src/app/(main)/_components/main-content.tsx
-M	web/src/app/(main)/_components/sidebar/app-sidebar.tsx
-M	web/src/app/(main)/_components/sidebar/change-password-dialog.tsx
-M	web/src/app/(main)/chat/page.tsx
-M	web/src/app/(main)/function/findings/page.tsx
-M	web/src/app/(main)/function/tasks/detail/_tabs/findings-tab.tsx
-M	web/src/app/(main)/function/tasks/page.tsx
-M	web/src/app/(main)/system/logs/page.tsx
-M	web/src/app/(main)/system/notify/_components/channel-fields.ts
-M	web/src/app/(main)/system/notify/page.tsx
-M	web/src/app/(main)/system/settings/noise-profile-card.tsx
-M	web/src/config/app-config.ts
-M	web/src/hooks/use-current-user.ts
-M	web/src/lib/api.ts
-M	web/src/lib/auth.ts
-M	web/src/lib/chat-send-mode.ts
-M	web/src/lib/mock/data.ts
-M	web/src/lib/types.ts
-M	web/src/proxy.ts
-NOVO  agents.md
-NOVO  docs/alteracoes.txt
-NOVO  docs/auditor.md
-NOVO  docs/dependencias.md
-NOVO  docs/destinos.tsv
-NOVO  docs/seguranca.md
-NOVO  docs/soc.md
-NOVO  scripts/auditor.py
-NOVO  scripts/auditor_test.py
+REGISTRO DE ALTERAÇÕES — Hefesto
+Data de referência: 2026-12-17
+
+Este arquivo resume o que mudou no repositório, por quê, como foi verificado e o que ainda está pendente. O histórico detalhado de cada mudança está no Git (git log, git show). A lista completa de arquivos alterados não é reproduzida aqui: use git diff --stat para consultá-la.
+
+Para o detalhe por versão, consulte CHANGELOG.md na raiz do repositório.
+
+
+1. COMMITS DO DIA
+
+    2b24915e  Hefesto - Painel      Painel administrativo e renomeação do projeto
+    f29ea279  CVE e CWE             Importação offline de catálogos CVE e CWE
+    ce28d964  Calculadora           Intercâmbio com a calculadora V7.0 e testes de vínculos
+
+Base de comparação: b1c9136e (Log independente, 2026-11-15).
+
+
+2. RENOMEAÇÃO DO PROJETO PARA HEFESTO
+
+Escopo: todo o código, a documentação, os scripts, a interface e a configuração passaram a usar o nome Hefesto.
+
+Mudanças que quebram compatibilidade (ver README, seção "Migrating from the previous project name"):
+  - caminho do módulo Go: github.com/Autumn-27/hefesto
+  - diretório e binário: cmd/hefesto, hefesto
+  - variáveis de ambiente: prefixo HEFESTO_ (por exemplo HEFESTO_PG_DSN, HEFESTO_SECRET_KEY)
+  - usuário e banco padrão do PostgreSQL: hefesto
+  - serviço, imagem e contêineres Docker: hefesto
+  - chave do envelope de segredos cifrados: __hefesto_enc
+
+Decisão sobre segredos cifrados: a leitura do envelope com a chave anterior foi implementada e depois removida, porque o responsável confirmou que não existem bancos gravados pela versão anterior. Valores gravados com a chave anterior não são lidos. Quem tiver dados nessas condições deve recadastrar os segredos.
+
+Verificação: busca por ocorrências do nome antigo em todos os arquivos rastreados pelo Git, sem resultados. Os dois .docx locais em docs/ contêm apenas ocorrências dentro de um namespace XML de gráficos da Microsoft, que não foram alteradas. O PDF docs/manual-hefesto.pdf foi verificado após decodificação: não contém o nome antigo.
+
+
+3. SEGREDOS EM REPOUSO
+
+  - Cifragem AES-256-GCM das colunas sensíveis, com envelope __hefesto_enc.
+  - Teste de inicialização: uma chave errada impede o início quando há dados cifrados.
+  - Testes novos cobrem a recusa de chave reservada no payload do usuário.
+
+
+4. DOCUMENTAÇÃO
+
+  - design.md (novo, na raiz): identidade visual. Cor de marca laranja #ff710c. Fonte recomendada para Linux: Inter. Referenciado por agents.md.
+  - agents.md e AGENTS.md: são o mesmo arquivo no disco. Seção "Identidade visual" acrescentada. Placeholder do nome da organização removido.
+  - README.md: guia de migração, índice de documentação, seção da camada administrativa (scripts/) com o status da revisão de 2026-12-17.
+  - CHANGELOG.md: entradas em Added e Changed para esta etapa.
+  - .gitignore: screenshots/hefesto/ passou a ser ignorado. Os cinco arquivos saíram do índice e permanecem no disco; são capturas de teste.
+  - docs/alteracoes.txt: reescrito (este arquivo).
+
+
+5. VERIFICAÇÕES REALIZADAS
+
+  - go build ./... concluído sem erros.
+  - gofmt e go vet em db/ sem problemas nos arquivos alterados.
+  - Testes de segredos (db) passando com PostgreSQL 16 local e banco descartável (hefesto_test).
+  - Pacote db completo passando.
+  - Pacote server: uma falha, TestDecodeEvidenceBodyGzipQuoteFound ("fixture is not compressed"). A mesma falha ocorre no código original, antes da renomeação. Não é regressão desta etapa e permanece aberta.
+  - Não foram executados testes de interface, build do Next.js nem testes dos scripts Python nesta etapa. O build do frontend depende de npm install e de rede, e não foi validado.
+
+
+6. PENDÊNCIAS
+
+  - Fonte da interface: Inter foi decidida, mas o código ainda usa o fallback Geist (web/src/lib/fonts/registry.ts). Ver design.md, seção 3.
+  - Links para o repositório: README e SECURITY.md apontam para BaaRai/HEFESTO. Esses links só funcionam após o repositório ser renomeado no GitHub.
+  - Atribuição ao projeto original: o README registra o upstream como Autumn-27. Confirme o texto da atribuição com o responsável.
+  - Endereço do repositório interno: os comandos de clone do README usam $REPOSITORIO_INTERNO_APROVADO. Substituir pelo endereço aprovado.
+  - Endereço do registro corporativo de auditoria: agents.md ainda cita "endereço pendente".
+  - Commits: há alterações de logo, favicon, páginas do frontend, painel administrativo e documentação ainda não commitadas no working tree. Não há commit desta etapa.
+  - Relatório de revisão: permanece em revisao-2026-12-17/, na raiz do repositório, porque docs/ é ignorado pelo Git por regra geral (.gitignore). Movê-lo para docs/ exigiria uma exceção no .gitignore.

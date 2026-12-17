@@ -30,7 +30,10 @@ from campanhas import group, status, page
 MAX_BODY = 32 * 1024 * 1024
 COOKIE = "__Host-hefesto"
 STATIC = Path(__file__).parent / "painel_web"
-FILES = {"/": ("index.html", "text/html"), "/painel.css": ("painel.css", "text/css"),
+FILES = {"/favicon.ico": ("favicon.ico", "image/x-icon"),
+         "/hefesto.gif": ("hefesto.gif", "image/gif"),
+         "/hefesto.jpg": ("hefesto.jpg", "image/jpeg"),
+         "/": ("index.html", "text/html"), "/painel.css": ("painel.css", "text/css"),
          "/painel.js": ("painel.js", "text/javascript")}
 
 
@@ -218,7 +221,7 @@ class Panel:
             return send("403 Forbidden", {})
         if path in FILES and env["REQUEST_METHOD"] == "GET":
             name, mime = FILES[path]
-            return send("200 OK", (STATIC / name).read_bytes(), mime+"; charset=utf-8")
+            return send("200 OK", (STATIC / name).read_bytes(), mime if mime.startswith("image/") else mime+"; charset=utf-8")
         if (env["REQUEST_METHOD"] != "POST" or env.get("HTTP_ORIGIN") != "https://"+self.host
                 or env.get("CONTENT_TYPE") != "application/json"):
             return send("403 Forbidden", {})

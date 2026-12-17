@@ -66,6 +66,12 @@ class WebTest(unittest.TestCase):
 
                 client.request("GET", "/")
                 self.assertIn(b"HEFESTO", client.getresponse().read())
+                for asset, mime in [("hefesto.gif", "image/gif"), ("hefesto.jpg", "image/jpeg"),
+                                    ("favicon.ico", "image/x-icon")]:
+                    client.request("GET", "/"+asset)
+                    image = client.getresponse()
+                    self.assertEqual(image.getheader("Content-Type"), mime)
+                    self.assertEqual(image.read(), (web.STATIC / asset).read_bytes())
                 post("listar", {}, 401)
                 post("login", dict(user="teste", password="demo"))
                 with patch.dict(headers, Origin="https://example.invalid"):

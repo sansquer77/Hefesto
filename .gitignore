@@ -33,6 +33,9 @@ web/next-env.d.ts
 !/docs/destinos.tsv
 !/docs/alteracoes.txt
 
+# test captures of the administrative panel (not versioned)
+/screenshots/hefesto/
+
 # os
 .DS_Store
 Thumbs.db

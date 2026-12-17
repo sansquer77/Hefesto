@@ -43,8 +43,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <SidebarMenuItem>
             <SidebarMenuButton asChild>
               <Link prefetch={false} href="/function/tasks">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/logo.png" alt="HEFESTO" width={40} height={40} className="shrink-0 brightness-0 dark:invert" />
+                <picture className="relative block size-8 shrink-0">
+                  <source media="(prefers-reduced-motion: reduce)" srcSet="/hefesto.jpg" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/hefesto.gif" alt="HEFESTO" width={640} height={360} className="size-full object-cover" />
+                </picture>
                 <span className="font-semibold text-base">{APP_CONFIG.name}</span>
               </Link>
             </SidebarMenuButton>

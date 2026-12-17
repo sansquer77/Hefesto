@@ -6,7 +6,7 @@
 
 <div align="center">
 
-<img src="web/public/logo.svg" width="84" alt="HEFESTO logo" />
+<img src="web/public/hefesto.gif" width="200" alt="HEFESTO logo" />
 
 # HEFESTO
 
@@ -513,6 +513,25 @@ a trusted peer can claim any client address.
 
 ---
 
+## Migrating from the previous project name
+
+This version renames the project to HEFESTO. Existing installations need these changes:
+
+| Item | Previous | Now |
+| --- | --- | --- |
+| Environment variables | previous prefix (`<name>_*`) | `HEFESTO_*`, e.g. `HEFESTO_PG_DSN`, `HEFESTO_SECRET_KEY` |
+| Default PostgreSQL user and database | previous name | `hefesto` |
+| Docker service, image and container names | previous name | `hefesto` |
+| Encrypted JSON envelope key | `__<previous name>_enc` | `__hefesto_enc` |
+| Go module path | `github.com/Autumn-27/<previous name>` | `github.com/Autumn-27/hefesto` |
+
+1. Rename every variable in `.env` to the `HEFESTO_*` form.
+2. To keep an existing database volume, set `POSTGRES_USER` and `POSTGRES_DB` in `.env` to the previous names.
+3. Encrypted values written with the previous envelope key are not read by this version. Re-enter those secrets after the upgrade (LLM API keys and proxies, task credentials, MCP server environment, notification channel settings, custom tool specs, search and proxy settings). No reader for the previous key is kept.
+4. Rebuild and restart: `docker compose up -d --build hefesto`, or `./build.sh` followed by a restart of the process.
+
+---
+
 ## Operations
 
 ### Backups
@@ -612,6 +631,45 @@ cp -r web/out server/webui/dist
 CGO_ENABLED=0 go build -tags embedui -o hefesto ./cmd/hefesto
 # restart ./start.sh
 ```
+
+---
+
+## Documentation
+
+| Document | Purpose |
+| --- | --- |
+| [AGENTS.md](agents.md) | Permanent agent policy: local maintenance versus campaign operation |
+| [design.md](design.md) | Visual identity: brand colour, logo assets, fonts, tokens and text rules |
+| [CHANGELOG.md](CHANGELOG.md) | Release history, including breaking changes |
+| [SECURITY.md](SECURITY.md) | Vulnerability reporting and scope |
+| [Operator manual](docs/manual-hefesto.md) · [PDF](docs/manual-hefesto.pdf) | Using the console and the administrative tools |
+| [Linux web panel](deploy/README.md) | Deploying the administrative panel on Linux |
+| [SOC contract](docs/soc.md) | Origin marking and monitoring requirements for every action |
+| [Campaign governance](docs/governanca.md) · [Auditor](docs/auditor.md) | Administrative records and the audit reader |
+| [Review of 2026-12-17](revisao-2026-12-17/README.md) | Usability and operation review of the administrative layer |
+| [Benchmark](scripts/benchmark/README.md) | L3 benchmark runner |
+
+## Administrative layer (`scripts/`)
+
+The Python tools under `scripts/` are separate from the operational server. They cover campaign
+governance records, local exports and the administrative web panel. They do not start campaigns.
+
+| Module | Purpose |
+| --- | --- |
+| `painel_web.py` (+ `painel_web/`) | WSGI administrative panel, independent of the operational server |
+| `governanca.py` | Offline registry of ROE and campaign records |
+| `campanhas.py` | Campaign queries for the panel |
+| `documentos.py`, `manual_pdf.py` | Local PDF and Word exports |
+| `calculadora.py` | Document exchange with calculator V7.0; does not compute risk |
+| `catalogo.py` | Offline import of CVE List V5 and CWE XML snapshots |
+| `classificacoes.py` | Independent documentary classification |
+| `banco_painel.py` | Local maintenance of the administrative history |
+| `auditor.py`, `monitor.py` | Reading the audit trail and querying a segregated replica |
+| `posture_check.py` | Checks an LLM profile for over-refusal before binding it to an agent |
+
+**Status:** the [review of 2026-12-17](revisao-2026-12-17/README.md) concludes that the panel is
+suitable for training with synthetic data and should not be the official audit record in this
+version. Campaign use is governed by [AGENTS.md](agents.md) and the [SOC contract](docs/soc.md).
 
 ---
 

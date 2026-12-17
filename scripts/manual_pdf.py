@@ -24,8 +24,9 @@ for i,page in enumerate(pages,1):
  c.setFillColor(HexColor('#0a0c0f'));c.rect(0,0,595,842,fill=1,stroke=0)
  c.setStrokeColor(HexColor('#bb510d'));c.line(0,774,595,774)
  c.setFillColor(HexColor('#101318'));c.rect(0,775,595,67,fill=1,stroke=0)
- draw(43,800,'HEFESTO',17,'#ff710c','Helvetica-Bold')
- draw(160,801,'AUDITORIA INTERNA    /    MANUAL DE USO',10,'#ffffff','Helvetica-Bold')
+ c.drawImage(str(Path(__file__).parent/'painel_web/hefesto.jpg'),38,778,width=60,height=60)
+ draw(103,800,'HEFESTO',17,'#ff710c','Helvetica-Bold')
+ draw(207,801,'AUDITORIA INTERNA    /    MANUAL DE USO',10,'#ffffff','Helvetica-Bold')
  draw(510,800,'%02d'%i,17,'#ffffff','Helvetica-Bold')
  if i==1:body=intro+'\n### '+title+'\n'+body;title='Manual de uso do Hefesto'
  draw(43,730,title,23,'#f6f7fa','Helvetica-Bold')

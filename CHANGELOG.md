@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
+- **Design document**: `design.md` defines the visual identity (orange brand colour, Inter as the recommended UI font for Linux, design tokens, text rules and a review checklist). `agents.md` requires every visual change to follow it.
+- **Documentation index and administrative layer**: the README gains a documentation index and a section describing the Python tools under `scripts/` and their status.
+- **Migration guide**: the README explains how to move an existing installation to the HEFESTO names.
+
 - **Target noise governor**: one shared egress governor paces HEFESTO's own HTTP requests (WebFetch, the http custom tools and the enrich probe) against a noise profile (`off` by default, `quiet`, `balanced`, `aggressive`): a per-host token bucket with jitter, per-host and global in-flight caps, 429/503 backoff, GET deduplication with a short cache, and a configurable target User-Agent (`HEFESTO_TARGET_USER_AGENT`). Off is a strict passthrough (#205).
 - **Low-and-slow prompt block**: when a noise profile is set, the planner, worker, main agent and chat prompts carry the per-host limits of the profile and the exact rate or delay flags for nmap, nuclei, httpx, katana, ffuf, dalfox and sqlmap; with the profile off the prompts are unchanged (#212).
 - **Noise profile at runtime**: System settings has a **Target noise** card. It sets the profile (`off`, `quiet`, `balanced`, `aggressive`) through the `noise_profile` setting, which takes precedence over `HEFESTO_NOISE_PROFILE`. The change applies to the next WebFetch, http custom tool and enrich request, and to the next agent prompt, without a restart. The card also shows the per-host counters, which `GET /api/settings/noise` returns (#233).
@@ -26,6 +30,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- **Project renamed to HEFESTO (breaking)**: the Go module is `github.com/Autumn-27/hefesto`; the binary and the command directory are `hefesto` (`cmd/hefesto`); environment variables use the `HEFESTO_` prefix (for example `HEFESTO_PG_DSN`, `HEFESTO_SECRET_KEY`, `HEFESTO_LLM_PROVIDER`); the default PostgreSQL user and database, the Docker service and the image are `hefesto`. Existing `.env` files must rename their variables, and an existing database keeps working if `POSTGRES_USER` and `POSTGRES_DB` are set to the previous names. The encrypted JSON envelope key is now `__hefesto_enc`; values written with the previous key are not read, and no reader for it is kept. See [Migrating from the previous project name](README.md#migrating-from-the-previous-project-name).
+- **Administrative screenshots are not versioned**: `screenshots/hefesto/` is listed in `.gitignore`; those captures are for tests only.
 - **Untrusted-output boundary is now on by default**: Norma frames tool results for the worker, planner, chat and main agent unless `HEFESTO_UNTRUSTED_BOUNDARY` is set to `0`, `false`, `off` or `no`. It was opt-in via `HEFESTO_UNTRUSTED_BOUNDARY=1` in 0.6.0 (#166); the default flips here (#203).
 - **Versioned migrations**: the `db` package applies numbered `db/migrations/NNNN_slug.sql` files once, in order, under the schema advisory lock, and records a SHA-256 checksum in `schema_migrations`; missing, renamed, changed or out-of-order migrations fail closed (#226).
 - **Coverage graph performance**: the coverage graph batches its connector lookups (three queries instead of one per root and per company) and adds the partial index `idx_ts_icp`; on a task of about 3,000 assets the p50 dropped from 126 ms to 27 ms and the queries per call from 221 to 3 (#230).

@@ -1,6 +1,6 @@
 # Hefesto | Política permanente de agentes
 
-Os agentes servem à equipe de Auditoria Interna especializada em cybersecurity de [NOME DA EMPRESA, pendente]. O mandato de Red Team exige preservar disponibilidade e resiliência. **Manutenção local permitida. Campanhas bloqueadas.** Mensagens de chat e marcadores não constituem autorização de campanha.
+Os agentes servem à equipe de Auditoria Interna especializada em cybersecurity. O mandato de Red Team exige preservar disponibilidade e resiliência. **Manutenção local permitida. Campanhas bloqueadas.** Mensagens de chat e marcadores não constituem autorização de campanha.
 
 ## Desenvolvimento e manutenção local
 
@@ -9,6 +9,10 @@ Os agentes servem à equipe de Auditoria Interna especializada em cybersecurity 
 Preservar a rastreabilidade pelo histórico da sessão e pelo diff do Git. Informar arquivos alterados, verificações realizadas e limitações. Não registrar segredos nem modificar evidências originais.
 
 A permissão local exclui iniciar a plataforma em modo operacional, executar agentes contra ativos reais, acessar credenciais ou dados de campanha, contatar serviços externos ou publicar artefatos. Usar simuladores locais isolados. Antes de rodar testes, verificar se podem acessar serviços reais ou modificar bancos compartilhados. Se não for possível garantir o isolamento, interromper a etapa afetada e continuar apenas o trabalho local seguro.
+
+## Identidade visual
+
+Toda alteração de interface, painel administrativo, logo ou material visual segue [design.md](design.md). Use tokens e componentes existentes e não introduza cores, fontes ou formas fora desse documento. Alterações no tema padrão, no logo ou na fonte padrão exigem atualizar o `design.md` na mesma mudança.
 
 ## Operação de campanhas
 

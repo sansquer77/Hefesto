@@ -166,6 +166,22 @@ def export(findings, fmt):
     sheet.freeze_panes = "C2"
     sheet.auto_filter.ref = sheet.dimensions
     out = io.BytesIO()
+    from openpyxl.drawing.image import Image
+    cover = book.create_sheet("Hefesto")
+    cover.sheet_view.showGridLines = False
+    logo = Image(str(Path(__file__).parent / "painel_web/hefesto.jpg"))
+    logo.width = logo.height = 160
+    cover.add_image(logo, "B2")
+    cover["B11"] = "HEFESTO"
+    cover["B11"].font = Font(color="B84400", bold=True, size=16)
+    cover["B13"] = "Auditoria Interna · "+MARK
+    cover["B15"] = "Campanha"
+    cover["C15"] = findings[0]["campanha"]
+    cover["C15"].data_type = "s"
+    cover["B16"] = "Versão"
+    cover["C16"] = findings[0]["versao"]
+    cover.column_dimensions["B"].width = 25
+    cover.column_dimensions["C"].width = 40
     book.save(out)
     return out.getvalue()
 
