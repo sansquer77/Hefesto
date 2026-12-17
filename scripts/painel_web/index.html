@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hefesto · Auditoria Interna</title><link rel="stylesheet" href="/painel.css"><script defer src="/painel.js"></script></head>
+<body><header><strong>HEFESTO</strong> Auditoria Interna <span id="identity"></span><button hidden id="logout">Sair</button></header>
+<main>
+<p id="notice" role="alert"></p><p id="success" role="status"></p>
+<form id="login" hidden><small>ACESSO RESTRITO</small><h1>Gestão de campanhas</h1>
+<label>Usuário local<input name="user" autocomplete="username" required></label>
+<label>Senha<input type="password" name="password" autocomplete="current-password" required></label>
+<button>Entrar</button></form>
+<section id="home" hidden>
+<div class="bar"><h1>Campanhas</h1><button id="pdf">Exportar painel PDF</button><button id="new">Registrar campanha ou versão</button></div>
+<div id="cards"></div>
+<p class="notice">Conferida indica revisão humana. Autorização externa não verificada. Execução bloqueada.</p>
+<div class="bar"><h2>Histórico de versões</h2><span id="count" role="status"></span><button id="refresh">Atualizar</button></div>
+<form id="filters">
+<label>Busca<input id="filter" maxlength="256" type="search" placeholder="Campanha, empresa ou usuário"></label>
+<label>Situação<select id="state"><option value="">Todas</option></select></label>
+<label>Responsável na ROE<select id="owner"><option value="">Todos</option></select></label>
+<label>De (UTC)<input id="from" type="date"></label>
+<label>Até (UTC)<input id="until" type="date"></label>
+<button type="reset">Limpar filtros</button>
+</form>
+<div class="scroll"><table><thead><tr><th>Campanha</th><th>Versão</th><th>Empresa</th><th>Iniciada por</th><th>Responsável na ROE</th><th>Fim UTC</th><th>Situação</th><th></th></tr></thead><tbody></tbody></table></div>
+<nav class="bar" aria-label="Paginação do histórico">
+<label>Versões por página <select id="size"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label>
+<button id="prev">Anterior</button><span id="position" role="status"></span><button id="next">Próxima</button>
+</nav>
+<p id="empty">Nenhuma campanha encontrada.</p>
+</section>
+<footer>GASIC|Hefesto · Ambiente administrativo · Execução operacional bloqueada</footer>
+</main>
+<dialog aria-labelledby="title"><div class="bar"><h2 id="title"></h2><button id="close">Fechar</button></div>
+<div id="actions"></div><div id="details"></div><p id="error" role="alert"></p><form id="editor"></form></dialog>
+<div id="warning" role="status" popover="manual">A sessão termina em menos de dois minutos. <button id="renew">Entrar novamente</button></div>
+</body></html>

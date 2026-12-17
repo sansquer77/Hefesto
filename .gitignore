@@ -25,7 +25,13 @@ web/next-env.d.ts
 *.swo
 
 # docs
-/docs/
+/docs/*
+!/docs/auditor.md
+!/docs/dependencias.md
+!/docs/soc.md
+!/docs/seguranca.md
+!/docs/destinos.tsv
+!/docs/alteracoes.txt
 
 # os
 .DS_Store
@@ -35,13 +41,13 @@ Thumbs.db
 .claude/
 
 # single-binary artifact with embedded frontend
-/artex
+/hefesto
 # intermediate artifacts left next to the executable by one-click update (staging file / backup / failed version / upgrade marker)
-/artex.new
-/artex.new.sha256
-/artex.old
-/artex.failed
-/artex.upgrade.json
+/hefesto.new
+/hefesto.new.sha256
+/hefesto.old
+/hefesto.failed
+/hefesto.upgrade.json
 /server/webui/dist/
 /dist/
 
@@ -69,3 +75,17 @@ posture-runs/
 
 # benchmark runner output (one dir per run)
 benchmark-results/
+
+!/docs/governanca.md
+!/docs/templates/
+/docs/templates/*
+!/docs/templates/ROE-Modelo.md
+!/docs/templates/campanha.exemplo.json
+
+!/docs/manual-hefesto.md
+!/docs/manual-hefesto.pdf
+!/docs/exemplo-manual/
+/docs/exemplo-manual/*
+!/docs/exemplo-manual/manifesto.json
+!/docs/exemplo-manual/roe.md
+!/docs/exemplo-manual/relatorio.md

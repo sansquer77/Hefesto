@@ -14,13 +14,13 @@ var childEnvAllowlist = map[string]bool{
 	"SSL_CERT_FILE": true, "SSL_CERT_DIR": true,
 	"SYSTEMROOT": true, "WINDIR": true, "PATHEXT": true, "COMSPEC": true,
 	"USERPROFILE": true, "APPDATA": true, "LOCALAPPDATA": true,
-	"ARTEX_NOTIFY_ALLOW_LOCAL": true,
-	"ARTEX_TOOL_RAG": true, "ARTEX_TOOL_RAG_TOPK": true,
-	"ARTEX_TARGET_USER_AGENT": true, "ARTEX_NOISE_PROFILE": true,
-	"ARTEX_TASK_BUDGET_TOKENS": true, "ARTEX_TASK_BUDGET_TURNS": true,
-	"ARTEX_INTENT_BUDGET_TOKENS": true, "ARTEX_INTENT_BUDGET_TURNS": true,
-	"ARTEX_UPDATE_CHECK": true, "ARTEX_RSI_LESSONS": true,
-	"ARTEX_BTW_MAX_OUTPUT_TOKENS": true, "ARTEX_UNTRUSTED_BOUNDARY": true,
+	"HEFESTO_NOTIFY_ALLOW_LOCAL": true,
+	"HEFESTO_TOOL_RAG": true, "HEFESTO_TOOL_RAG_TOPK": true,
+	"HEFESTO_TARGET_USER_AGENT": true, "HEFESTO_NOISE_PROFILE": true,
+	"HEFESTO_TASK_BUDGET_TOKENS": true, "HEFESTO_TASK_BUDGET_TURNS": true,
+	"HEFESTO_INTENT_BUDGET_TOKENS": true, "HEFESTO_INTENT_BUDGET_TURNS": true,
+	"HEFESTO_UPDATE_CHECK": true, "HEFESTO_RSI_LESSONS": true,
+	"HEFESTO_BTW_MAX_OUTPUT_TOKENS": true, "HEFESTO_UNTRUSTED_BOUNDARY": true,
 }
 
 // ScrubSecretEnv removes ambient variables once startup has read its
@@ -46,7 +46,7 @@ func ScrubSecretEnv() {
 
 // Option configures New. Options keep the test call sites unchanged: only the
 // binary opts into scrubbing, because tests create several servers in one
-// process and still need ARTEX_PG_DSN on later calls.
+// process and still need HEFESTO_PG_DSN on later calls.
 type Option func(*Server)
 
 // WithSecretScrub makes New drop the startup secrets after reading them, before

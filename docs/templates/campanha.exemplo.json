@@ -1,0 +1,21 @@
+{
+  "campanha": "DEMO-001",
+  "empresa": "Empresa fictícia",
+  "responsavel": "auditor-demo",
+  "versao": 1,
+  "roe": "ROE-DEMO-001",
+  "inicio": "2027-01-10T09:00:00Z",
+  "fim": "2027-01-10T12:00:00Z",
+  "ativos": ["sistema.example"],
+  "exclusoes": ["restrito.example"],
+  "infraestrutura": ["192.0.2.10"],
+  "ia": {
+    "provedor": "OpenRouter",
+    "modelo": "modelo-simulado",
+    "provedor_final": "fornecedor-simulado",
+    "homologacao": "HOM-DEMO-01",
+    "classe_dados": "sinteticos",
+    "retencao_dias": 0,
+    "limite_centavos_brl": 1000
+  }
+}

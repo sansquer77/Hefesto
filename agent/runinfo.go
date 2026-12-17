@@ -6,7 +6,7 @@ import (
 	"log"
 	"sync"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/hefesto/db"
 )
 
 // RunInfo identifies WHICH run a tool call belongs to. Tool assembly only receives
@@ -69,9 +69,6 @@ func observeAction(ctx context.Context, event ActionEvent) {
 	}
 	info := RunInfoFrom(ctx)
 	event.AgentKey = info.AgentKey
-	if event.AgentKey == AuditorAgentKey {
-		return
-	}
 	event.TaskID = info.TaskID
 	event.ExplorationID = info.ExplorationID
 	event.IntentID = info.IntentID

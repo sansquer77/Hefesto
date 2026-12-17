@@ -1,7 +1,7 @@
-// ARTEX Traffic Capture — background service worker.
+// HEFESTO Traffic Capture — background service worker.
 //
 // Captures the network activity of one tab through the chrome.debugger API
-// (Network domain) and pushes text request/response pairs to the ARTEX
+// (Network domain) and pushes text request/response pairs to the HEFESTO
 // ingest endpoint in batches. State lives in chrome.storage.session so the
 // popup and the (short-lived) service worker share one view; the queue is
 // deliberately in-memory — a browser restart drops unsent entries, which is
@@ -42,9 +42,9 @@ function validateServerUrl(serverUrl) {
   try {
     url = new URL(serverUrl);
   } catch {
-    return "Enter a valid ARTEX URL.";
+    return "Enter a valid HEFESTO URL.";
   }
-  if (url.username || url.password) return "ARTEX URL must not contain credentials.";
+  if (url.username || url.password) return "HEFESTO URL must not contain credentials.";
   if (url.protocol === "https:") return "";
   const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
   const octets = hostname.split(".");
@@ -53,7 +53,7 @@ function validateServerUrl(serverUrl) {
     Number(octets[0]) === 127;
   const isLoopback = hostname === "localhost" || hostname === "::1" || isLoopbackIPv4;
   if (url.protocol === "http:" && isLoopback) return "";
-  return "Use HTTPS for remote ARTEX servers. HTTP is allowed only on localhost or a loopback IP.";
+  return "Use HTTPS for remote HEFESTO servers. HTTP is allowed only on localhost or a loopback IP.";
 }
 
 async function getActiveTabId() {
@@ -65,7 +65,7 @@ async function start() {
   if (session.capturing) return { ok: true };
   const { serverUrl, token } = await getConfig();
   if (!serverUrl || !token) {
-    return { ok: false, error: "Set the ARTEX URL and token first." };
+    return { ok: false, error: "Set the HEFESTO URL and token first." };
   }
   const urlError = validateServerUrl(serverUrl);
   if (urlError) return { ok: false, error: urlError };

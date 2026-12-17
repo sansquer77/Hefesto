@@ -1,0 +1,19 @@
+[Unit]
+Description=Hefesto - cópia verificada do histórico administrativo
+
+[Service]
+Type=oneshot
+User=hefesto-painel
+Group=hefesto-painel
+EnvironmentFile=/etc/hefesto/painel.env
+StateDirectory=hefesto-backups
+StateDirectoryMode=0700
+ExecStart=/opt/hefesto/venv/bin/python -B /opt/hefesto/scripts/banco_painel.py backup ${HEFESTO_PANEL_DB} /var/lib/hefesto-backups
+TimeoutStartSec=15min
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hefesto-painel
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes

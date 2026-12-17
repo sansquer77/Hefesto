@@ -7,9 +7,10 @@ import (
 	"iter"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/hefesto/db"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/llm"
+	"github.com/Autumn-27/norma/permission"
 	"github.com/Autumn-27/norma/tool"
 )
 
@@ -122,7 +123,7 @@ func (c *actionObserverCapture) Record(event ActionEvent) error {
 	return nil
 }
 
-func TestCaptureRunObservesToolLifecycleButNotAuditor(t *testing.T) {
+func TestCaptureRunObservesToolLifecycleIncludingAuditor(t *testing.T) {
 	observer := &actionObserverCapture{}
 	SetActionObserver(observer)
 	t.Cleanup(func() { SetActionObserver(nil) })
@@ -151,7 +152,7 @@ func TestCaptureRunObservesToolLifecycleButNotAuditor(t *testing.T) {
 		},
 	})
 	ctx := WithRunInfo(context.Background(), RunInfo{AgentKey: "worker", TaskID: 17, ExplorationID: 18, IntentID: 19})
-	if _, _, err := captureRun(ctx, agentcore.Options{Provider: provider, Tools: []tool.CoreTool{probe}, MaxTurns: 2}, "test", nil); err != nil {
+	if _, _, err := captureRun(ctx, agentcore.Options{Provider: provider, Tools: []tool.CoreTool{probe}, PermissionMode: permission.ModeBypass, MaxTurns: 2}, "test", nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(observer.events) != 2 {
@@ -167,7 +168,7 @@ func TestCaptureRunObservesToolLifecycleButNotAuditor(t *testing.T) {
 	}
 
 	observeAction(WithRunInfo(context.Background(), RunInfo{AgentKey: AuditorAgentKey}), ActionEvent{Tool: "Read", Phase: "requested"})
-	if len(observer.events) != 2 {
-		t.Fatalf("Auditor event was recorded: %+v", observer.events[2:])
+	if len(observer.events) != 3 || observer.events[2].AgentKey != AuditorAgentKey {
+		t.Fatalf("missing auditor event: %+v", observer.events)
 	}
 }

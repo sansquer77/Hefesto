@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/hefesto/db"
 )
 
 // Input bundles what the report needs.
@@ -108,7 +108,7 @@ func Markdown(in Input) string {
 		b.WriteString("\n")
 	}
 
-	return b.String()
+	return b.String() + "\n\n---\nGASIC|Hefesto\n"
 }
 
 func nz(s, d string) string {

@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/hefesto/agent"
+	"github.com/Autumn-27/hefesto/db"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -27,7 +27,7 @@ type environmentFindingPageRequest struct {
 func environmentAuditTools(pg *db.DB) []actool.CoreTool {
 	return []actool.CoreTool{
 		roTool("list_environment_findings",
-			"Read a page of all vulnerability findings across the entire ARTEX environment, across every task and status. Read every page before producing a complete report. Returns original severity, triage/verification status, timestamp, task, summary and a bounded evidence excerpt. This tool is read-only.",
+			"Read a page of all vulnerability findings across the entire HEFESTO environment, across every task and status. Read every page before producing a complete report. Returns original severity, triage/verification status, timestamp, task, summary and a bounded evidence excerpt. This tool is read-only.",
 			objSchema(map[string]any{
 				"page":      map[string]any{"type": "integer", "description": "1-based page number; start at 1 and continue until has_more=false"},
 				"page_size": map[string]any{"type": "integer", "description": "Page size, 10 by default and maximum 10"},
@@ -86,7 +86,7 @@ func environmentAuditTools(pg *db.DB) []actool.CoreTool {
 				})
 			}),
 		wrTool("save_environment_kill_chain_report",
-			"Persist the completed environment-wide Cyber Kill Chain report in ARTEX. This stores only the report and a server-calculated finding count; it does not change task findings, severity, status, or verification.",
+			"Persist the completed environment-wide Cyber Kill Chain report in HEFESTO. This stores only the report and a server-calculated finding count; it does not change task findings, severity, status, or verification.",
 			objSchema(map[string]any{
 				"report": strParam("Complete Markdown report with phase mappings, event chronology, evidence references, uncertainty/gaps, and original finding severities/statuses preserved."),
 				"expected_finding_count": map[string]any{"type": "integer", "description": "finding_count from the inventory_revision returned by the first list_environment_findings page"},

@@ -15,11 +15,11 @@ func TestScrubSecretEnvHidesSecretsFromChildren(t *testing.T) {
 	if err != nil {
 		t.Skip("no sh in PATH")
 	}
-	for _, k := range []string{"ARTEX_PG_DSN", "ARTEX_SECRET_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"} {
+	for _, k := range []string{"HEFESTO_PG_DSN", "HEFESTO_SECRET_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"} {
 		t.Setenv(k, "leak-"+k)
 	}
-	t.Setenv("ARTEX_NOTIFY_ALLOW_LOCAL", "1")
-	t.Setenv("ARTEX_SCRUB_KEEP", "kept")
+	t.Setenv("HEFESTO_NOTIFY_ALLOW_LOCAL", "1")
+	t.Setenv("HEFESTO_SCRUB_KEEP", "kept")
 
 	ScrubSecretEnv()
 
@@ -28,12 +28,12 @@ func TestScrubSecretEnvHidesSecretsFromChildren(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := "\n" + string(out)
-	for _, k := range []string{"ARTEX_PG_DSN", "ARTEX_SECRET_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "ARTEX_SCRUB_KEEP"} {
+	for _, k := range []string{"HEFESTO_PG_DSN", "HEFESTO_SECRET_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "HEFESTO_SCRUB_KEEP"} {
 		if strings.Contains(env, "\n"+k+"=") {
 			t.Errorf("%s unexpectedly reaches child processes", k)
 		}
 	}
-	if !strings.Contains(env, "\nARTEX_NOTIFY_ALLOW_LOCAL=1\n") {
+	if !strings.Contains(env, "\nHEFESTO_NOTIFY_ALLOW_LOCAL=1\n") {
 		t.Errorf("allowlisted runtime configuration did not reach the child process")
 	}
 	if path := os.Getenv("PATH"); path != "" && !strings.Contains(env, "\nPATH="+path+"\n") {
@@ -47,10 +47,10 @@ func TestScrubSecretEnvHidesSecretsFromChildren(t *testing.T) {
 func TestNewAppliesSecretScrubOption(t *testing.T) {
 	// t.Setenv restores these after the test; New scrubs ambient state for the
 	// rest of this process.
-	if dsn := os.Getenv("ARTEX_PG_DSN"); dsn != "" {
-		t.Setenv("ARTEX_PG_DSN", dsn)
+	if dsn := os.Getenv("HEFESTO_PG_DSN"); dsn != "" {
+		t.Setenv("HEFESTO_PG_DSN", dsn)
 	}
-	t.Setenv("ARTEX_SECRET_KEY", os.Getenv("ARTEX_SECRET_KEY"))
+	t.Setenv("HEFESTO_SECRET_KEY", os.Getenv("HEFESTO_SECRET_KEY"))
 	t.Setenv("ANTHROPIC_API_KEY", "scrub-probe")
 	t.Setenv("OPENAI_API_KEY", "scrub-probe")
 

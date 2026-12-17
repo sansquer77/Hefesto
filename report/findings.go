@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/hefesto/db"
 )
 
 // Rendering for the findings page "Export": renders a batch of findings table rows
@@ -60,7 +60,7 @@ func FindingsMarkdown(fs []*db.DBFinding, generatedAt time.Time) string {
 
 	if len(items) == 0 {
 		b.WriteString("_No matching vulnerabilities._\n")
-		return b.String()
+		return b.String() + "\n\n---\nGASIC|Hefesto\n"
 	}
 
 	b.WriteString("## Vulnerability Details\n\n")
@@ -88,7 +88,7 @@ func FindingsMarkdown(fs []*db.DBFinding, generatedAt time.Time) string {
 		b.WriteString(findingTrafficMarkdown(f, false))
 		b.WriteString("---\n\n")
 	}
-	return b.String()
+	return b.String() + "\n\n---\nGASIC|Hefesto\n"
 }
 
 // SingleFindingMarkdown renders a single vulnerability as a standalone Markdown (used for "one file per vulnerability" packaging).
@@ -117,7 +117,7 @@ func SingleFindingMarkdown(f *db.DBFinding, generatedAt time.Time) string {
 		b.WriteString("\n")
 	}
 	b.WriteString(findingTrafficMarkdown(f, true))
-	return b.String()
+	return b.String() + "\n\n---\nGASIC|Hefesto\n"
 }
 
 var unsafeFilenameChars = regexp.MustCompile(`[^\p{Han}\p{L}\p{N}._-]+`)

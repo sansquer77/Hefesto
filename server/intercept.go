@@ -12,10 +12,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/guard"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/llmrec"
+	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/hefesto/guard"
+	"github.com/Autumn-27/hefesto/intercept"
+	"github.com/Autumn-27/hefesto/llmrec"
 	"github.com/Autumn-27/norma/llm"
 )
 

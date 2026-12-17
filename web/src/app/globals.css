@@ -60,31 +60,31 @@ These serve as the fallback; there is no separate default.css file. */
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
+  --primary: #b84400;
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --accent: #ffeadb;
+  --accent-foreground: #802d00;
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
+  --ring: #b84400;
+  --chart-1: #b84400;
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary: #b84400;
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-accent: #ffeadb;
+  --sidebar-accent-foreground: #802d00;
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-ring: #b84400;
 
   /* fonts */
   --font-sans: var(--font-geist);
@@ -94,37 +94,37 @@ These serve as the fallback; there is no separate default.css file. */
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: #0a0c0f;
+  --foreground: #f6f7fa;
+  --card: #151820;
+  --card-foreground: #f6f7fa;
+  --popover: #151820;
+  --popover-foreground: #f6f7fa;
+  --primary: #ff710c;
+  --primary-foreground: #101114;
+  --secondary: #1c2029;
+  --secondary-foreground: #f6f7fa;
+  --muted: #1c2029;
+  --muted-foreground: #adb3c0;
+  --accent: #352318;
+  --accent-foreground: #ffab66;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --border: #363b47;
+  --input: #484e5d;
+  --ring: #ff710c;
+  --chart-1: #ff710c;
+  --chart-2: #ffab66;
+  --chart-3: #e2e4ea;
+  --chart-4: #ba551a;
+  --chart-5: #989ead;
+  --sidebar: #101318;
+  --sidebar-foreground: #f6f7fa;
+  --sidebar-primary: #ff710c;
+  --sidebar-primary-foreground: #101114;
+  --sidebar-accent: #352318;
+  --sidebar-accent-foreground: #ffab66;
+  --sidebar-border: #363b47;
+  --sidebar-ring: #ff710c;
 }
 
 @layer base {

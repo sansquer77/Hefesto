@@ -38,6 +38,7 @@ var sensitiveText = []*regexp.Regexp{
 }
 
 type Event struct {
+	Origin        string    `json:"origin,omitempty"`
 	AgentKey      string    `json:"agent_key"`
 	TaskID        int64     `json:"task_id,omitempty"`
 	ExplorationID int64     `json:"exploration_id,omitempty"`
@@ -154,6 +155,7 @@ func (l *Ledger) Record(event Event) error {
 	if event.Phase != "requested" && event.Phase != "result" && event.Phase != "unknown" {
 		return fmt.Errorf("invalid audit event phase %q", event.Phase)
 	}
+	event.Origin = "GASIC|Hefesto"
 	event.RecordedAt = time.Now().UTC()
 	var redacted, truncated bool
 	event.Input, redacted, truncated = sanitizeAndBound(event.Input)

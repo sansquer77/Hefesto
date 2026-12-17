@@ -1,0 +1,161 @@
+"""Controles P0 em base descartável, sem serviços externos."""
+import base64
+from contextlib import redirect_stdout
+import copy
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from docx import Document
+
+import campanhas
+import governanca as g
+import painel_web as web
+
+
+def upload(raw, name="relatorio.md"):
+    return dict(data=base64.b64encode(raw).decode(), name=name)
+
+
+class Links(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        web.banco.criar(Path(tmp.name) / "base")
+        self.db = Path(tmp.name) / "base"
+        base = web.docs.DOCS / "exemplo-manual"
+        self.m = json.loads((base / "manifesto.json").read_bytes())
+        self.m["fim"] = "2099-12-31T00:00:00Z"
+        self.raw = (base / "relatorio.md").read_bytes()
+        self.body = dict(id=self.m["campanha"], version=1, registro="EXT-1",
+                         soc="SOC-1", referencia="REV-1", atestado=True, strategy="Teste",
+                         reports=[upload(self.raw)])
+
+    def call(self, op, data=None, user="revisor"):
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+            return web.action(self.db, user, op, self.body if data is None else data, Path(tmp))
+
+    def register(self, m=None, roe=None):
+        m = m or self.m
+        self.body["roe"] = upload(roe or ("Manifesto Hefesto — " + json.dumps(m)).encode())
+        self.call("registrar", dict(manifesto=upload(json.dumps(m).encode()), roe=self.body["roe"]), "autor")
+
+    def test_paginas_filtros_e_exportacao(self):
+        for i in range(12):
+            m = dict(self.m, campanha=f"TESTE-{i}", empresa="São Paulo", evidencias=[])
+            self.register(m)
+        options = dict(page=2, size=10, query="sao paulo")
+        data = self.call("listar", options)
+        self.assertEqual((data["matched"], data["pages"], len(data["rows"])), (12, 2, 2))
+        self.assertEqual(sum(data["counts"].values()), 12)
+        self.assertEqual(self.call("origem", {"id":"TESTE-11"})["creator"], "autor")
+        report = dict(options, snapshot=data["snapshot"])
+        self.assertTrue(self.call("painel", report).startswith(b"%PDF"))
+        self.call("revogar", dict(id="TESTE-0", version=1, referencia="REV"))
+        with self.assertRaises(g.ReviewError):
+            self.call("painel", report)
+        data = self.call("listar", dict(options, state="Revogada"))
+        self.assertEqual((data["page"], data["matched"]), (1, 1))
+        for invalid in [dict(page=0), dict(size=10000), dict(query=[])]:
+            with self.assertRaises(g.ReviewError):
+                self.call("listar", invalid)
+
+    def test_autoria_permanente(self):
+        self.register()
+        second = dict(self.m, versao=2, responsavel="outra")
+        raw = json.dumps(second).encode()
+        body = dict(manifesto=upload(raw), roe=upload("Manifesto Hefesto — ".encode()+raw))
+        for key in ("creator", "autor"):
+            with self.assertRaises(g.ReviewError):
+                self.call("registrar", {**body, key: "terceiro"}, "outra")
+        self.call("registrar", body, "outra")
+        for user in ("autor", "outra", "terceiro"):
+            rows = self.call("listar", {}, user)["rows"]
+            self.assertEqual([r["creator"] for r in rows], ["autor", "autor"])
+            self.assertEqual(rows[0]["owner"], "outra")
+            detail = self.call("detalhes", rows[0], user)
+            self.assertEqual(detail["creator"], "autor")
+            self.assertEqual(detail["history"][0][0]["autor"], "outra")
+
+    def test_unrelated_and_conflicting(self):
+        for raw in (b"sem correspondencia", ("Manifesto Hefesto — " + json.dumps(dict(self.m, versao=2))).encode(),
+                    ("Manifesto Hefesto — " + json.dumps(self.m) + "\n").encode()*2):
+            with self.assertRaises(g.ReviewError):
+                self.register(roe=raw)
+            self.assertEqual(self.call("listar")["rows"], [])
+
+    def test_review(self):
+        self.register()
+        self.assertEqual(self.call("comparar")["roe"], self.m)
+        for changes in (dict(atestado=False), dict(atestado="true"), dict(registro=""),
+                        dict(registro="SOC-1"), dict(roe=upload(b"diferente"))):
+            with self.assertRaises(ValueError):
+                self.call("revisar", dict(self.body, **changes))
+        with self.assertRaises(ValueError):
+            self.call("revisar", user="autor")
+        self.call("revisar")
+        review = self.call("detalhes")["history"][-1][0]
+        self.assertFalse(review["verificacao_externa"])
+        self.assertEqual(review["manifesto_sha256"], g.canonical_hash(self.m))
+        self.assertEqual(self.call("listar")["rows"][0]["state"], "Conferida")
+        self.assertEqual(campanhas.status([({"manifesto": self.m}, ""), ({"acao": "revisar"}, "")]), "Legada")
+
+    def test_same_name_and_altered_content(self):
+        self.register()
+        with self.assertRaises(g.ReviewError):
+            self.call("pt")
+        self.call("revisar")
+        for op in ("pt", "relatorio", "conferir"):
+            for raw in (self.raw+b"\n", self.raw.replace(b"TREINO-001", b"TREINO-002")):
+                with self.assertRaises(g.ReviewError):
+                    self.call(op, dict(self.body, reports=[upload(raw)]))
+        self.assertTrue(self.call("relatorio").startswith(b"%PDF"))
+        doc = Document(io.BytesIO(self.call("pt")))
+        self.assertIn(g.NOTICE, " ".join(c.text for r in doc.tables[7].rows for c in r.cells))
+        self.call("revogar")
+        with self.assertRaises(g.ReviewError):
+            self.call("relatorio")
+
+    def test_conflicting_task_even_with_registered_hash(self):
+        self.m["evidencias"][0]["tarefa"] = "T-2"
+        self.register()
+        self.call("revisar")
+        for op in ("pt", "relatorio"):
+            with self.assertRaises(g.ReviewError):
+                self.call(op)
+
+    def test_other_campaign_and_version(self):
+        self.register()
+        self.call("revisar")
+        with self.assertRaises(g.ReviewError):
+            self.register(dict(self.m, campanha="TREINO-002"))
+        self.register(dict(self.m, versao=2))
+        with self.assertRaises(g.ReviewError):
+            self.call("relatorio")
+        self.body["version"] = 2
+        self.call("revisar")
+        with self.assertRaises(g.ReviewError):
+            self.call("relatorio")
+
+    def test_legacy_requires_reference(self):
+        raw = b"# Documento\n- Confirmed findings: **0**\nGASIC|Hefesto\n"
+        self.body.update(reports=[upload(raw)])
+        self.m["evidencias"][0]["sha256"] = g.digest(raw)
+        self.register()
+        self.call("revisar")
+        with self.assertRaises(g.ReviewError):
+            self.call("pt")
+        new = copy.deepcopy(self.m)
+        new["versao"] = 2
+        new["evidencias"][0]["conciliacao"] = "CONC-7"
+        self.register(new)
+        self.body["version"] = 2
+        self.call("revisar")
+        doc = Document(io.BytesIO(self.call("pt")))
+        self.assertIn("CONC-7", " ".join(c.text for r in doc.tables[7].rows for c in r.cells))
+
+
+if __name__ == "__main__":
+    unittest.main()

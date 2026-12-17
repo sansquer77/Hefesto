@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/audittrail"
+	"github.com/Autumn-27/hefesto/agent"
+	"github.com/Autumn-27/hefesto/audittrail"
 )
 
 func (m *Manager) Record(event agent.ActionEvent) error {

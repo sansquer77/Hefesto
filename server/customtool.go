@@ -17,11 +17,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/egress"
-	"github.com/Autumn-27/artex/guard"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/notify"
+	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/hefesto/egress"
+	"github.com/Autumn-27/hefesto/guard"
+	"github.com/Autumn-27/hefesto/intercept"
+	"github.com/Autumn-27/hefesto/notify"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 )

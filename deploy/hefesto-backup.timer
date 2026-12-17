@@ -1,0 +1,9 @@
+[Unit]
+Description=Hefesto - backup diário às 02h UTC
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

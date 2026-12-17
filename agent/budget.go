@@ -81,15 +81,15 @@ func addUsage(s Spend, u llm.Usage) Spend {
 	return Spend{s.Tokens + int64(u.InputTokens+u.OutputTokens), s.Turns + 1}
 }
 
-// BudgetsFromEnv reads ARTEX_TASK_BUDGET_{TOKENS,TURNS} and
-// ARTEX_INTENT_BUDGET_{TOKENS,TURNS}. Unset, 0 or invalid = Unlimited.
+// BudgetsFromEnv reads HEFESTO_TASK_BUDGET_{TOKENS,TURNS} and
+// HEFESTO_INTENT_BUDGET_{TOKENS,TURNS}. Unset, 0 or invalid = Unlimited.
 func BudgetsFromEnv() (task, intent Budget) {
 	env := func(k string) int64 {
 		n, _ := strconv.ParseInt(strings.TrimSpace(os.Getenv(k)), 10, 64)
 		return n
 	}
-	return NewBudget(env("ARTEX_TASK_BUDGET_TOKENS"), env("ARTEX_TASK_BUDGET_TURNS")),
-		NewBudget(env("ARTEX_INTENT_BUDGET_TOKENS"), env("ARTEX_INTENT_BUDGET_TURNS"))
+	return NewBudget(env("HEFESTO_TASK_BUDGET_TOKENS"), env("HEFESTO_TASK_BUDGET_TURNS")),
+		NewBudget(env("HEFESTO_INTENT_BUDGET_TOKENS"), env("HEFESTO_INTENT_BUDGET_TURNS"))
 }
 
 // BudgetLedger meters one task, in memory (a process restart starts afresh).

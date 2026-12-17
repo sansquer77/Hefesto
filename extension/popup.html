@@ -3,26 +3,29 @@
 <head>
   <meta charset="utf-8" />
   <style>
-    body { font: 13px system-ui, sans-serif; width: 320px; margin: 0; padding: 12px; }
-    h1 { font-size: 14px; margin: 0 0 10px; }
-    label { display: block; margin: 8px 0 2px; color: #444; }
-    input { width: 100%; box-sizing: border-box; padding: 5px; }
-    button { margin-top: 10px; padding: 6px 12px; cursor: pointer; }
-    #start { background: #1d4ed8; color: #fff; border: 0; border-radius: 4px; }
-    #stop { background: #eee; border: 1px solid #ccc; border-radius: 4px; }
-    #status { margin-top: 10px; line-height: 1.5; color: #333; }
-    #error { color: #b91c1c; white-space: pre-wrap; }
-    .muted { color: #777; font-size: 11px; margin-top: 10px; line-height: 1.4; }
+    :root { color-scheme: dark; }
+    body { background: #0a0c0f; color: #f6f7fa; font: 13px system-ui, sans-serif; width: 320px; margin: 0; padding: 12px; }
+    h1 { color: #ff710c; font-size: 14px; margin: 0 0 10px; }
+    label { display: block; margin: 8px 0 2px; color: #f6f7fa; }
+    input { background: #151820; color: #f6f7fa; border: 1px solid #484e5d; border-radius: 5px; width: 100%; box-sizing: border-box; padding: 5px; }
+    button { border: 1px solid #bb510d; color: #f6f7fa; border-radius: 5px; background: #151820; margin-top: 10px; padding: 6px 12px; cursor: pointer; }
+    #start { background: #ff710c; color: #101114; border: 0; border-radius: 4px; }
+    #stop { background: #151820; border: 1px solid #bb510d; border-radius: 4px; }
+    #status { margin-top: 10px; line-height: 1.5; color: #f6f7fa; }
+    #error { color: #ffaca2; white-space: pre-wrap; }
+    .muted { color: #adb3c0; font-size: 11px; margin-top: 10px; line-height: 1.4; }
+    button:hover { border-color: #ff710c; background: #352318; }
+    :focus-visible { outline: 2px solid #ffab66; }
   </style>
 </head>
 <body>
-  <h1>ARTEX Traffic Capture</h1>
+  <h1>HEFESTO Traffic Capture</h1>
 
-  <label for="serverUrl">ARTEX URL</label>
+  <label for="serverUrl">HEFESTO URL</label>
   <input id="serverUrl" placeholder="http://localhost:8787" />
   <div class="muted">Remote servers must use HTTPS. HTTP is allowed only for localhost/loopback.</div>
   <label for="token">Token</label>
-  <input id="token" type="password" placeholder="ARTEX JWT (localStorage artex_token)" />
+  <input id="token" type="password" placeholder="HEFESTO JWT (localStorage hefesto_token)" />
 
   <button id="save">Save settings</button>
   <button id="start">Start capture</button>
@@ -34,7 +37,7 @@
 
   <p class="muted">
     Start on the tab you are browsing, log in and use the app normally;
-    captured text requests/responses land in your local ARTEX traffic store
+    captured text requests/responses land in your local HEFESTO traffic store
     (Traffic page) as evidence. Stop when done. Binary bodies (images, fonts)
     are skipped.
   </p>
