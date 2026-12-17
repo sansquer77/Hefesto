@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/hefesto/roe"
 )
 
 // ctxKey is the unexported context key type to avoid collisions.
@@ -93,9 +94,14 @@ const DefaultTargetWaitBound = 300 * time.Second
 type TargetScope struct {
 	TaskID         string
 	ConversationID int64
+	CampaignID     string
+	Environment    string
 	Enabled        func() bool
 	WaitBound      time.Duration
 	Interceptor    *Interceptor
+	// ROE is installed by the trusted controller. Agents cannot change the
+	// enforcer through a context value they do not own.
+	ROE *roe.Enforcer
 }
 
 // WithTargetScope returns a child context carrying the target-gate scope of the

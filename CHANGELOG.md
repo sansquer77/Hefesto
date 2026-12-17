@@ -27,6 +27,7 @@ All notable changes to this project are documented in this file. The format is b
 - **`ask_operator` target warning**: a request whose question names a host or URL outside the goal targets is tagged as containing target-derived text (#197).
 - **Opt-in update banner**: `HEFESTO_UPDATE_CHECK` makes the backend check the latest GitHub release at most once per 24 hours and the UI show a banner; off by default (#202).
 - **Release provenance**: release archives carry GitHub build provenance attestations and a CycloneDX SBOM (`gh attestation verify <zip> --repo BaaRai/HEFESTO`); release notes are the matching `CHANGELOG.md` section (#219, #201).
+- **Signed ROE enforcement**: Ed25519-signed ROEs can be verified with a global public key configured in System settings and bound to a task. The guard revalidates the campaign/task, UTC window, exact assets and exclusions, techniques, revocation callback and resource limits before tool execution; HTTP redirects and pinned dials revalidate the target. `cmd/roe-sign` and [docs/roe.md](docs/roe.md) describe offline signing.
 
 ### Changed
 

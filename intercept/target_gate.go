@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/hefesto/roe"
 )
 
 // Block codes of the gate decision. Like the codes of a target request they
@@ -90,8 +91,11 @@ func (s dbTargetStore) LogDecision(r db.TargetDecision) error {
 // With the gate off the call returns at once: nothing is extracted, resolved,
 // read or written.
 func (i *Interceptor) CheckTargets(ctx context.Context, scope TargetScope, toolName string, input []byte) ([]TargetRequest, TargetResult) {
-	if scope.Enabled == nil || !scope.Enabled() {
+	if scope.ROE == nil && (scope.Enabled == nil || !scope.Enabled()) {
 		return nil, TargetResult{}
+	}
+	if scope.ROE != nil && (scope.Enabled == nil || !scope.Enabled()) {
+		return nil, TargetResult{Code: TargetGateUnavailable, Reason: "signed ROE actions require the target gate to be enabled"}
 	}
 	declared := extractDeclared(toolName, input)
 	if len(declared.targets) == 0 {
@@ -149,6 +153,20 @@ func (t *checkedTarget) audit(outcome string) db.InterceptTarget {
 
 func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 	i := c.i
+	if c.scope.ROE != nil {
+		for _, target := range targets {
+			err := c.scope.ROE.Authorize(roe.Action{
+				CampaignID:  c.scope.CampaignID,
+				TaskID:      c.scope.TaskID,
+				Technique:   c.tool,
+				Target:      target.String(),
+				Environment: c.scope.Environment,
+			})
+			if err != nil {
+				return nil, TargetResult{Code: TargetRuleBlocked, Host: target.Host, Port: target.Port, Reason: "signed ROE rejected target: " + err.Error()}
+			}
+		}
+	}
 	var err error
 	if c.ref, err = c.scope.ref(); err != nil {
 		return nil, TargetResult{Code: TargetGateUnavailable, Host: targets[0].Host, Port: targets[0].Port, Reason: err.Error()}

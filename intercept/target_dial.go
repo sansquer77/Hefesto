@@ -43,6 +43,8 @@ func PinnedDialer(toolName string, scoped bool) func(ctx context.Context, networ
 			return nil, &dialError{code: TargetGateUnavailable, target: addr, reason: "the target scope of the session did not reach the connection"}
 		case !ok:
 			return baseDial(ctx, network, addr)
+		case scope.ROE != nil && (scope.Enabled == nil || !scope.Enabled()):
+			return nil, &dialError{code: TargetGateUnavailable, target: addr, reason: "signed ROE actions require the target gate to be enabled"}
 		case scope.Enabled == nil || !scope.Enabled():
 			if scope.Interceptor != nil {
 				return scope.Interceptor.baseDialer()(ctx, network, addr)

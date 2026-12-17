@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { CpuIcon, FlaskConicalIcon, KeyboardIcon, RadioTowerIcon, SearchIcon, ShieldAlertIcon } from "lucide-react";
+import { CpuIcon, FlaskConicalIcon, KeyRoundIcon, KeyboardIcon, RadioTowerIcon, SearchIcon, ShieldAlertIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,11 @@ export default function SystemSettingsPage() {
   const [savingProxy, setSavingProxy] = React.useState(false);
   const [globalProxyInput, setGlobalProxyInput] = React.useState("");
   const [savingGlobalProxy, setSavingGlobalProxy] = React.useState(false);
+  const [roePublicKey, setRoePublicKey] = React.useState("");
+  const [roePublicKeySet, setRoePublicKeySet] = React.useState(false);
+  const [roeFingerprint, setRoeFingerprint] = React.useState("");
+  const [roeKeyInput, setRoeKeyInput] = React.useState("");
+  const [savingRoeKey, setSavingRoeKey] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
   const [loaded, setLoaded] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -55,6 +60,9 @@ export default function SystemSettingsPage() {
     setTavilyKeySet(!!s.tavily_key_set);
     setProxyInput(s.web_search_proxy ?? "");
     setGlobalProxyInput(s.global_proxy ?? "");
+    setRoePublicKey(s.roe_public_key ?? "");
+    setRoePublicKeySet(!!s.roe_public_key_set);
+    setRoeFingerprint(s.roe_public_key_fingerprint ?? "");
     setPyInterp(s.python_interpreter ?? "");
     setWorkers(String(s.workers ?? 3));
     setInjectPlanner(s.constraints_inject_planner !== false);
@@ -232,6 +240,32 @@ export default function SystemSettingsPage() {
       .finally(() => setSavingGlobalProxy(false));
   };
 
+  const saveRoeKey = () => {
+    setSavingRoeKey(true);
+    api
+      .setSettings({ roe_public_key: roeKeyInput.trim() })
+      .then((s) => {
+        apply(s);
+        setRoeKeyInput("");
+        toast.success("Saved the ROE verification key");
+      })
+      .catch((e) => toast.error("Save failed: " + (e as Error).message))
+      .finally(() => setSavingRoeKey(false));
+  };
+
+  const clearRoeKey = () => {
+    setSavingRoeKey(true);
+    api
+      .setSettings({ roe_public_key: "" })
+      .then((s) => {
+        apply(s);
+        setRoeKeyInput("");
+        toast.success("Cleared the ROE verification key; campaign actions remain blocked until a key is configured");
+      })
+      .catch((e) => toast.error("Clear failed: " + (e as Error).message))
+      .finally(() => setSavingRoeKey(false));
+  };
+
   // Run a real "test" search ("test") against the CURRENT form values (backend +
   // proxy + entered key), falling back to saved values server-side. Toasts result.
   const runTest = () => {
@@ -295,6 +329,49 @@ export default function SystemSettingsPage() {
         </Card>
 
         <NoiseProfileCard />
+
+        <Card className="mb-4 break-inside-avoid md:mb-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <KeyRoundIcon className="size-4" />
+              Signed ROE verification
+            </CardTitle>
+            <CardDescription>
+              Configure the single Ed25519 public key trusted by the controller to verify signed Rules of Engagement. Agents cannot replace this key or alter a verified ROE. The private signing key must remain with the authority that signs ROEs and is never uploaded here.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-4 text-sm">
+              <span className="text-muted-foreground">
+                {roePublicKeySet ? `Configured · SHA-256 ${roeFingerprint.slice(0, 16)}…` : "Not configured · signed campaign actions stay blocked"}
+              </span>
+              {roePublicKeySet && (
+                <Button type="button" variant="outline" onClick={clearRoeKey} disabled={!loaded || savingRoeKey}>
+                  Clear
+                </Button>
+              )}
+            </div>
+            <Label htmlFor="roe-public-key" className="text-sm font-normal text-muted-foreground">
+              Ed25519 public key (PKIX PEM or base64)
+            </Label>
+            <textarea
+              id="roe-public-key"
+              className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring min-h-28 w-full rounded-md border px-3 py-2 font-mono text-xs shadow-sm outline-none focus-visible:ring-1"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={roePublicKeySet ? "Paste a replacement key to rotate trust" : "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----"}
+              value={roeKeyInput}
+              disabled={!loaded || savingRoeKey}
+              onChange={(e) => setRoeKeyInput(e.target.value)}
+            />
+            <div className="flex justify-end">
+              <Button type="button" onClick={saveRoeKey} disabled={!loaded || savingRoeKey || roeKeyInput.trim() === ""}>
+                Save public key
+              </Button>
+            </div>
+            {roePublicKey && <p className="text-muted-foreground text-xs">Active key is available for verification and is not treated as a secret.</p>}
+          </CardContent>
+        </Card>
 
         <Card className="mb-4 break-inside-avoid md:mb-6">
           <CardHeader>

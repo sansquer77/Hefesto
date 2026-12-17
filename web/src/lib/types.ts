@@ -973,6 +973,11 @@ export interface Settings {
   notify_assets_max_shown?: number; // asset names listed per finding, 0-50, default 3
   // Target noise profile; the stored setting wins over HEFESTO_NOISE_PROFILE. Applies to the next request.
   noise_profile?: NoiseProfileName;
+  // Global Ed25519 verification key for signed ROEs. The private signing key is
+  // never uploaded; the backend returns only public material and its fingerprint.
+  roe_public_key?: string;
+  roe_public_key_set?: boolean;
+  roe_public_key_fingerprint?: string;
 }
 
 export type NoiseProfileName = "off" | "quiet" | "balanced" | "aggressive";

@@ -1,6 +1,6 @@
-# GASIC|Hefesto — guia do SOC
+# GASIC|Hefesto — guia operacional do SOC
 
-Antes de cada campanha registrar ciência do SOC, ROE, janela UTC, IPs de origem, ativos e contato de emergência. Pesquisar a cadeia literal com correspondência exata (escapar a barra vertical em regex). Correlacionar identidade autenticada, ROE e janela. O marcador pode ser imitado. Nunca suprimir alertas só por sua presença.
+O SOC usa este documento para correlação operacional. O Hefesto não chama o SOC, não espera sua liberação e não depende de sua disponibilidade para executar uma tarefa autorizada: a autorização é imposta pelo ROE assinado localmente. Pesquisar a cadeia literal com correspondência exata (escapar a barra vertical em regex), correlacionar identidade autenticada, ROE e janela e tratar o marcador como telemetria; ele pode ser imitado e nunca deve suprimir alertas só por sua presença.
 
 |Superfície|Onde procurar|Situação|
 |---|---|---|

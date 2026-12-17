@@ -27,6 +27,7 @@ import (
 	"github.com/Autumn-27/hefesto/llmpool"
 	"github.com/Autumn-27/hefesto/llmrec"
 	"github.com/Autumn-27/hefesto/report"
+	"github.com/Autumn-27/hefesto/roe"
 	"github.com/Autumn-27/hefesto/traffic"
 	"github.com/Autumn-27/norma/llm"
 	actool "github.com/Autumn-27/norma/tool"
@@ -760,6 +761,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/tasks/{id}/constraints/{cid}", s.editConstraint)    // constraint management: edit a constraint
 	mux.HandleFunc("DELETE /api/tasks/{id}/constraints/{cid}", s.deleteConstraint) // constraint management: delete a constraint
 	mux.HandleFunc("POST /api/tasks/{id}/control", s.control)
+	mux.HandleFunc("GET /api/tasks/{id}/roe", s.taskROEStatus)
+	mux.HandleFunc("POST /api/tasks/{id}/roe", s.installTaskROE)
+	mux.HandleFunc("DELETE /api/tasks/{id}/roe", s.revokeTaskROE)
 	mux.HandleFunc("PUT /api/tasks/{id}/llm", s.updateTaskLLMProfiles)
 	mux.HandleFunc("GET /api/tasks/{id}/llm/resolution", s.taskLLMResolutionHandler)
 	mux.HandleFunc("POST /api/tasks/{id}/intents/{iid}/control", s.controlIntent)
@@ -3495,6 +3499,16 @@ func (s *Server) settingsPayload() map[string]any {
 		concLimit = defaultConcurrencyLimit // when off, still echo a sane default to the UI
 	}
 	limits := notifyLimits(s.m.pg)
+	roeKey, roeKeySet, _ := s.m.ROEPublicKey()
+	roeFingerprint := ""
+	if roeKeySet {
+		if pub, err := roe.ParsePublicKey([]byte(roeKey)); err == nil {
+			roeFingerprint, _ = roe.PublicKeyFingerprint(pub)
+		} else {
+			// A malformed legacy value is never returned as usable trust material.
+			roeKey, roeKeySet = "", false
+		}
+	}
 	return map[string]any{
 		"traffic_capture":          s.m.TrafficEnabled(),
 		"agent_traffic_binding":    s.m.pg.GetBool(settingAgentTrafficBinding, false),
@@ -3531,6 +3545,11 @@ func (s *Server) settingsPayload() map[string]any {
 		"notify_assets_max_shown":  limits.AssetsShown,
 		// Effective target noise profile (off by default): the stored setting, else HEFESTO_NOISE_PROFILE.
 		"noise_profile": egress.CurrentProfile().Name,
+		// Public verification material is safe to display. The fingerprint lets
+		// operators confirm the active key without copying it from the panel.
+		"roe_public_key":             roeKey,
+		"roe_public_key_set":         roeKeySet,
+		"roe_public_key_fingerprint": roeFingerprint,
 	}
 }
 
@@ -3608,6 +3627,9 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		NotifyAssetsMaxShown  *int `json:"notify_assets_max_shown"`
 		// Target noise profile: off|quiet|balanced|aggressive; null = unchanged. Applies to the next request, no agent rebuild.
 		NoiseProfile *string `json:"noise_profile"`
+		// One global public verification key is shared by all users. Private keys
+		// never enter the application.
+		ROEPublicKey *string `json:"roe_public_key"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, err.Error())
@@ -3646,6 +3668,12 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		// The resolver is read per run; toggling takes effect immediately for runs started afterwards, no applyLLM rebuild needed.
 		if err := s.m.SetNoaCompaction(*req.NoaCompaction); err != nil {
 			writeErr(w, 500, err.Error())
+			return
+		}
+	}
+	if req.ROEPublicKey != nil {
+		if err := s.m.SetROEPublicKey(strings.TrimSpace(*req.ROEPublicKey)); err != nil {
+			writeErr(w, 400, err.Error())
 			return
 		}
 	}

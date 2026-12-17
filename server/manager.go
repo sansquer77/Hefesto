@@ -24,6 +24,7 @@ import (
 	"github.com/Autumn-27/hefesto/enrich"
 	"github.com/Autumn-27/hefesto/guard"
 	"github.com/Autumn-27/hefesto/intercept"
+	"github.com/Autumn-27/hefesto/roe"
 	"github.com/Autumn-27/hefesto/traffic"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -80,6 +81,12 @@ type Task struct {
 	// Atomic: it is switched through the API while tool calls read it.
 	targetGate  atomic.Bool
 	interceptor *intercept.Interceptor // owner of the target gate, handed to the scope
+	// roeMu protects the trusted controller's in-memory ROE binding. Agents only
+	// receive the resulting read-only enforcer through their execution context.
+	roeMu          sync.RWMutex
+	roeEnforcer    *roe.Enforcer
+	roeCampaignID  string
+	roeEnvironment string
 
 	// pendingTriggers accumulates the concrete changes (worker done / finding) that
 	// fired planning rounds since the last one consumed them. The debounce coalesces
@@ -250,8 +257,8 @@ type Manager struct {
 	dir           string
 	pg            *pgdb.DB
 	assets        *pgdb.AssetStore
-	traffic       *traffic.Traffic       // process-wide recording proxy (may be nil)
-	auditLedger   *audittrail.Ledger     // separate local SQLite action ledger (may be nil)
+	traffic       *traffic.Traffic   // process-wide recording proxy (may be nil)
+	auditLedger   *audittrail.Ledger // separate local SQLite action ledger (may be nil)
 	auditErr      error
 	auditFailures atomic.Int64
 	enrich        *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
@@ -312,6 +319,10 @@ const (
 	// Target noise profile (off|quiet|balanced|aggressive). When stored it wins over
 	// HEFESTO_NOISE_PROFILE, which stays the fallback; applied at startup and on PUT.
 	settingNoiseProfile = "noise_profile"
+	// Global Ed25519 public key used to verify signed ROE documents. It is public
+	// material, but changes are still administrative configuration because they
+	// change which campaigns the controller can authorize.
+	settingROEPublicKey = "roe_public_key"
 	// defaultWebSearchBackend is used when web search is on but no backend was picked.
 	defaultWebSearchBackend = "ddgs"
 	// deepSeekWebSearchBackend borrows the active LLM profile instead of its own
@@ -371,6 +382,31 @@ func (m *Manager) SetWorkers(n int) error {
 		return fmt.Errorf("workers must be >0")
 	}
 	return m.pg.SetSetting(settingWorkers, strconv.Itoa(n))
+}
+
+// ROEPublicKey returns the currently trusted campaign-signing key. The
+// controller keeps only the public key; private signing keys remain outside
+// Hefesto.
+func (m *Manager) ROEPublicKey() (string, bool, error) {
+	return m.pg.GetSetting(settingROEPublicKey)
+}
+
+// SetROEPublicKey validates and stores a canonical Ed25519 public key. An empty
+// value clears trust; with no trusted key, signed campaign actions must remain
+// blocked by the controller.
+func (m *Manager) SetROEPublicKey(raw string) error {
+	if strings.TrimSpace(raw) == "" {
+		return m.pg.SetSetting(settingROEPublicKey, "")
+	}
+	pub, err := roe.ParsePublicKey([]byte(raw))
+	if err != nil {
+		return fmt.Errorf("invalid ROE public key: %w", err)
+	}
+	canonical, err := roe.CanonicalPublicKey(pub)
+	if err != nil {
+		return fmt.Errorf("canonicalize ROE public key: %w", err)
+	}
+	return m.pg.SetSetting(settingROEPublicKey, canonical)
 }
 
 // Enrich returns the asset auto-completion engine (may be nil if init failed).
@@ -922,7 +958,38 @@ func taskFromPG(pt *pgdb.Task, store *pgdb.ExplorationStore, ic *intercept.Inter
 // Enabled reads the task's opt-in flag on every call, so a switch through the
 // API takes effect on the next tool call.
 func (t *Task) targetScope(wait time.Duration) intercept.TargetScope {
-	return intercept.TargetScope{TaskID: t.ID, Enabled: t.targetGate.Load, WaitBound: wait, Interceptor: t.interceptor}
+	t.roeMu.RLock()
+	e, campaign, environment := t.roeEnforcer, t.roeCampaignID, t.roeEnvironment
+	t.roeMu.RUnlock()
+	return intercept.TargetScope{TaskID: t.ID, CampaignID: campaign, Environment: environment, Enabled: t.targetGate.Load, WaitBound: wait, Interceptor: t.interceptor, ROE: e}
+}
+
+func (t *Task) installROE(enforcer *roe.Enforcer, campaignID, environment string) {
+	t.roeMu.Lock()
+	t.roeEnforcer, t.roeCampaignID, t.roeEnvironment = enforcer, campaignID, environment
+	t.roeMu.Unlock()
+}
+
+func (t *Task) revokeROE() bool {
+	t.roeMu.RLock()
+	e := t.roeEnforcer
+	t.roeMu.RUnlock()
+	if e == nil {
+		return false
+	}
+	e.Revoke()
+	t.targetGate.Store(false)
+	return true
+}
+
+func (t *Task) roeStatus() (hash, keyID, campaignID, environment string, active bool) {
+	t.roeMu.RLock()
+	defer t.roeMu.RUnlock()
+	if t.roeEnforcer == nil || t.roeEnforcer.IsRevoked() {
+		return "", "", "", "", false
+	}
+	v := t.roeEnforcer.Verified()
+	return v.Hash, v.KeyID, t.roeCampaignID, t.roeEnvironment, true
 }
 
 // searchBackendEndpoints are the endpoints of the search backends. The

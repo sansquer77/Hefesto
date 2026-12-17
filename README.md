@@ -248,6 +248,9 @@ worker remains confined to the intent it claimed.
 - **Scope and target gate**: scope rows define the coverage denominator; assets outside the
   declared scope are not explored. The target gate (off by default, API-only) can refuse
   destinations that were not approved.
+- **Signed ROE enforcement**: a trusted controller verifies an Ed25519-signed ROE and
+  rechecks its hash, binding, window, exclusions, techniques and limits at tool,
+  redirect and connection boundaries. See [Signed ROE](docs/roe.md).
 - **Budgets**: `HEFESTO_TASK_BUDGET_TOKENS` / `HEFESTO_TASK_BUDGET_TURNS` cap a whole task (planner and
   workers); `HEFESTO_INTENT_BUDGET_TOKENS` / `HEFESTO_INTENT_BUDGET_TURNS` cap one worker run. Near the
   limit the task enters a forced wrap-up; a worker is not started when the remaining budget cannot
