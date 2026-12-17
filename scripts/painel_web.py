@@ -21,6 +21,7 @@ from types import SimpleNamespace
 import banco_painel as banco
 import documentos as docs
 import classificacoes
+import calculadora
 import catalogo
 import governanca as gov
 from monitor import Monitor
@@ -147,6 +148,11 @@ def action(db_path, user, op, body, tmp):
         paths.append(path)
     findings = []
     rows = docs.evidence(paths, records, findings)
+    if op in ("prever-calculadora","calculadora"):
+        info = calculadora.preview(records, rows, findings)
+        if op == "prever-calculadora":
+            return info
+        return calculadora.export(info, body["form"])
     if op == "achados":
         return classificacoes.export(findings, body.get("formato"))
     if op == "relatorio":
@@ -200,7 +206,7 @@ class Panel:
             route = path if path in FILES or path in {
                 "/auditor", "/auditor-pdf", "/login", "/sair", "/listar", "/origem", "/registrar", "/manifesto",
                 "/revisar", "/revogar", "/comparar", "/detalhes", "/pt", "/conferir",
-                "/painel", "/catalogo", "/achados", "/relatorio"} else "outra"
+                "/calculadora", "/prever-calculadora", "/painel", "/catalogo", "/achados", "/relatorio"} else "outra"
             print(gov.MARK, json.dumps(dict(request_id=request_id, route=route, status=int(code[:3]), audit_user=audit_user,
                                            duration_ms=duration, response_bytes=len(data))), flush=True)
             headers.append(("Server-Timing", f"app;dur={duration}"))
@@ -246,6 +252,9 @@ class Panel:
                 with tempfile.TemporaryDirectory() as folder:
                     output = action(self.db, user, op, body, Path(folder))
             if isinstance(output, bytes):
+                if op == "calculadora":
+                    headers.append(("Content-Disposition", 'attachment; filename="hefesto-calculadora.json"'))
+                    return send("200 OK", output, "application/json")
                 if op == "achados":
                     ext = body["formato"]
                     mime = {"xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

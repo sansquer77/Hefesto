@@ -14,7 +14,7 @@ Disponibilize em /mnt/wheels as rodas aprovadas das dependências em painel-requ
 set -eu
 useradd --system --user-group --home-dir /var/lib/hefesto-painel --shell /usr/sbin/nologin hefesto-painel
 install -d /opt/hefesto/scripts/painel_web /opt/hefesto/deploy /opt/hefesto/docs
-install -m 0644 scripts/{painel_web,catalogo,classificacoes,auditor,monitor,banco_painel,campanhas,documentos,governanca}.py /opt/hefesto/scripts/
+install -m 0644 scripts/{painel_web,calculadora,catalogo,classificacoes,auditor,monitor,banco_painel,campanhas,documentos,governanca}.py /opt/hefesto/scripts/
 install -m 0644 scripts/painel_web/* /opt/hefesto/scripts/painel_web/
 install -m 0644 deploy/painel_gunicorn.py /opt/hefesto/deploy/
 install -m 0640 -g hefesto-painel docs/PTx.1-*.docx 'docs/Prompt PT Intermediario VF 5.docx' /opt/hefesto/docs/

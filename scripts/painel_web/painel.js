@@ -71,7 +71,7 @@ async function api(op, data = {}) {
   if (response.headers.has("Content-Disposition")) {
     const suffix = data.id ? "-" + data.id + "-v" + data.version : "";
     const date = new Date().toISOString().slice(0,19).replaceAll(":","-");
-    save(await response.blob(), "Hefesto-" + op + suffix + "-" + date + "Z" + (op==="achados"?"."+data.formato:op==="pt"?".docx":".pdf"));
+    save(await response.blob(), "Hefesto-" + op + suffix + "-" + date + "Z" + (op==="calculadora"?".json":op==="achados"?"."+data.formato:op==="pt"?".docx":".pdf"));
     return;
   }
   return response.json();
@@ -389,6 +389,14 @@ function configure(op, row={}) {
   if (["relatorio","pt"].includes(op) && row.state==="Conferida") field("reports","Relatórios Hefesto do teste (.md, opcionais)","file",false);
   if (["achados","pt","relatorio"].includes(op))
     editor.append(element("p","Referências sem validação independente ficam pendentes de conferência, mesmo com a ROE conferida."));
+  let calculatorForm;
+  if (op === "calculadora") {
+    editor.append(element("p","Anexe todos os relatórios desta versão, inclusive os que registram zero achados. Confira a lista antes do download."));
+    field("reports","Relatórios Markdown","file").onchange=()=>{
+      $("calculator")?.remove(); calculatorForm=null;
+      submit.textContent="Preparar testes";
+    };
+  }
   if (op === "achados") {
     field("reports","Relatórios Markdown vinculados à versão","file");
     const label = element("label","Formato dos achados");
@@ -402,7 +410,7 @@ function configure(op, row={}) {
     for (const key of ["Ordem de serviço","Título do teste","Período analisado","Elaborado por","Universo","Fonte","Critério","Amostra"])
       field(key,key,"text",false);
   }
-  const submit = element("button", {registrar:"Registrar",revisar:"Comparar ROE e manifesto",revogar:"Confirmar revogação",pt:"Conferir e gerar minuta",achados:"Baixar achados",relatorio:"Baixar PDF"}[op]);
+  const submit = element("button", {registrar:"Registrar",revisar:"Comparar ROE e manifesto",revogar:"Confirmar revogação",pt:"Conferir e gerar minuta",calculadora:"Preparar testes",achados:"Baixar achados",relatorio:"Baixar PDF"}[op]);
   if (["relatorio","pt"].includes(op) && row.state!=="Conferida")
     editor.prepend(element("p","Sem suportes nesta situação. Anexos exigem uma versão conferida e vigente."));
   editor.append(submit);
@@ -430,6 +438,14 @@ function configure(op, row={}) {
         }
         else data[input.name] = await attachment(input.files[0]);
       }
+      if (op === "calculadora") {
+        if (!calculatorForm) {
+          const info=await api("prever-calculadora",data);
+          if (submit.isConnected) calculatorForm=calculatorPreview(info,submit,row);
+          return;
+        }
+        data.form=calculatorForm();
+      }
       if (op === "revisar" && !$("review")) {
         const preview = await api("comparar", data);
         if (submit.isConnected) {
@@ -451,7 +467,7 @@ function configure(op, row={}) {
         return;
       }
       await api(op,data);
-      finish({achados:"Achados exportados.",pt:"Minuta gerada.",relatorio:"PDF gerado.",revisar:"Conferência humana registrada.",revogar:"Versão revogada."}[op]); await refresh();
+      finish({calculadora:"JSON da calculadora exportado.",achados:"Achados exportados.",pt:"Minuta gerada.",relatorio:"PDF gerado.",revisar:"Conferência humana registrada.",revogar:"Versão revogada."}[op]); await refresh();
     } catch(error) {notify(error);} finally {busy=false; submit.disabled = false;}
   };
 }
@@ -480,8 +496,8 @@ async function manage(row) {
   if (row.state!=="Superada") actions.append(button("Nova versão",()=>{
     if(canDiscard()) registration({...m,versao:m.versao+1,evidencias:undefined});
   }));
-  for (const [op,title] of Object.entries({revisar:"Revisar",revogar:"Revogar",achados:"Exportar achados",relatorio:"Relatório PDF",pt:"Papel de trabalho"})) {
-    if (op==="achados" && row.state!=="Conferida") continue;
+  for (const [op,title] of Object.entries({revisar:"Revisar",revogar:"Revogar",calculadora:"Exportar para calculadora",achados:"Exportar achados",relatorio:"Relatório PDF",pt:"Papel de trabalho"})) {
+    if (["achados","calculadora"].includes(op) && row.state!=="Conferida") continue;
     if (op==="revisar" && (own || row.state!=="Pendente")) continue;
     if (op==="revogar" && ["Revogada","Superada"].includes(row.state)) continue;
     actions.append(button(title,()=>configure(op,row)));
@@ -661,3 +677,84 @@ $("catalogForm").onsubmit=e=>{e.preventDefault();consult();};
 $("catalogBack").onclick=()=>consult(catalogPage-1);
 $("catalogNext").onclick=()=>consult(catalogPage+1);
 $("catalogQuery").oninput=()=>{$("catalogBack").disabled=$("catalogNext").disabled=true;};
+function calculatorPreview(info, submit, row) {
+  const area = element("section");
+  area.id="calculator";
+  submit.before(area);
+  function control(parent,label,value="",options=null,required=false) {
+    const wrap=element("label",label);
+    const input=element(options?"select":"input");
+    if(options) for(const option of options) input.add(new Option(option||"—",option));
+    input.value=value;
+    input.required=required;
+    wrap.append(input); parent.append(wrap);
+    return input;
+  }
+  function grid(parent) {
+    const box=element("div"); box.className="grid"; parent.append(box); return box;
+  }
+  const read=inputs=>Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]));
+  area.append(element("h3","Trabalho · Régua V7.0"),element("p",info.meta.empresa+" · "+info.meta.autor+" · v"+info.meta.rev));
+  const meta={}, fields=grid(area);
+  for(const [key,title] of Object.entries({titulo:"Título",os:"Ordem de serviço",data:"Data",obj:"Objetivo",just:"Justificativa geral (opcional)"}))
+    meta[key]=control(fields,title,info.meta[key]||"",null,key!=="just");
+  meta.data.type="date";
+  const apps=[], entries=[], siglas=new Set(), appList=element("div"), list=element("div");
+  const total=element("h3");
+  function application() {
+    const group=grid(appList);
+    const app={sigla:control(group,"Sigla","",null,true),nome:control(group,"Aplicação","",null,true),
+      tier:control(group,"Tier","",["",...info.tiers],true),bia:control(group,"BIA","",["","Sim","Não"],true)};
+    apps.push(app);
+    if(apps.length>1) group.append(button("Remover aplicação",()=>{apps.splice(apps.indexOf(app),1);group.remove();}));
+  }
+  area.append(element("h3","Aplicações"),appList,button("Adicionar aplicação",application),total,
+    element("p","Confira também os testes sem falha. Zero achados não confirma a efetividade. O CWE só é preenchido após validação independente."),
+    list);
+  application();
+  const labels={efetivo:"Controle efetivo?",expo:"Exposição",priv:"Privilégio",det:"Detecção",tech:"Técnica",exploitMaturity:"Maturidade",cont:"Contenção",recorrente:"Recorrente",recorrenciaConfirmada:"Recorrência confirmada",mitig:"Mitigação",atq:"ATQ",atqRel:"ATQ relacionado"};
+  let serial=0;
+  function updateCount(){total.textContent=entries.length+" teste(s) para exportar";}
+  function add(source) {
+    const card=element("fieldset");
+    card.append(element("legend",source?source.task+" · "+source.status+" · "+(source.cwe||"Sem CWE conferido"):"Teste adicional"));
+    const main=grid(card);
+    const fields={
+      item:control(main,"Item",row.id+"-"+String(++serial).padStart(2,"0"),null,true),
+      sigla:control(main,"Sigla da aplicação",apps[0].sigla.value,null,true),
+      desc:control(main,"Descrição do teste",source?.desc||"",null,true),
+      efetivo:control(main,labels.efetivo,"",["",...info.options.efetivo],true)
+    };
+    siglas.add(fields.sigla);
+    const advanced=element("details"); advanced.append(element("summary","Parâmetros da régua e mitigação"));
+    const params=grid(advanced);
+    for(const [key,values] of Object.entries(info.options)) {
+      if(key!=="efetivo") fields[key]=control(params,labels[key],values.includes("")?"":"Não",values);
+    }
+    fields.recorrenciaRef=control(params,"Referência de recorrência");
+    fields.mitigDesc=control(params,"Descrição da mitigação");
+    const flags={};
+    for(const [key,keys] of Object.entries(info.flags)) {
+      flags[key]={};
+      for(const k of keys) flags[key][k]=control(params,(key==="imp"?"Impacto ":"Viabilidade ")+k,"Não",["Não","Sim"]);
+    }
+    card.append(advanced);
+    const get=()=>({...read(fields),origin:source?.origin||"manual",cwe:source?.cwe||"",imp:read(flags.imp),viab:read(flags.viab)});
+    entries.push(get);
+    if(!source) card.append(button("Remover teste adicional",()=>{entries.splice(entries.indexOf(get),1);siglas.delete(fields.sigla);card.remove();updateCount();}));
+    list.append(card); updateCount();
+  }
+  for(const test of info.tests) add(test);
+  apps[0].sigla.oninput=()=>{
+    if(apps.length===1) for(const input of siglas) input.value=apps[0].sigla.value;
+  };
+  area.append(button("Adicionar teste sem registro individual",()=>add(null)),
+    element("p","Valores iniciais do modelo V7.0 — indicadores binários em Não, mImp Moderado, mViab Limitada e mRisk Baixo. Revise os parâmetros e recalcule na calculadora."));
+  const confirmation=element("label");
+  const check=element("input"); check.type="checkbox"; check.required=true;
+  confirmation.append(check," Conferi todos os testes, as aplicações e os parâmetros da régua.");
+  area.append(confirmation);
+  area.oninput=e=>{if(e.target!==check)check.checked=false;};
+  submit.textContent="Baixar JSON da calculadora";
+  return ()=>({...read(meta),apps:apps.map(read),entries:entries.map(get=>get()),confirmed:check.checked});
+}

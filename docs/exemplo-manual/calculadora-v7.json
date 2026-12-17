@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 7,
+  "regua": "V7.0",
+  "meta": {
+    "empresa": "Empresa fictícia",
+    "titulo": "TREINO-001",
+    "os": "OS-1",
+    "autor": "auditor1",
+    "data": "2026-12-17",
+    "rev": "1",
+    "obj": "Teste",
+    "apps": [
+      {
+        "sigla": "AAA",
+        "nome": "Teste",
+        "tier": "Tier 1",
+        "bia": "Sim"
+      }
+    ]
+  },
+  "vulns": [
+    {
+      "id": 1,
+      "item": "TREINO-001-01",
+      "desc": "Data de revisão ausente",
+      "cwe": "",
+      "collapsed": true,
+      "imported": false,
+      "src": null,
+      "sigla": "AAA",
+      "efetivo": "Não",
+      "expo": "",
+      "priv": "",
+      "det": "",
+      "tech": "",
+      "exploitMaturity": "",
+      "cont": "Não",
+      "recorrente": "Não",
+      "recorrenciaConfirmada": "Não",
+      "mitig": "Não",
+      "atq": "Não",
+      "atqRel": "",
+      "imp": {
+        "D": "Não",
+        "F": "Não",
+        "G": "Não",
+        "H": "Não",
+        "I": "Não",
+        "J": "Não",
+        "K": "Não",
+        "L": "Não"
+      },
+      "viab": {
+        "A": "Não",
+        "R": "Não",
+        "U": "Não",
+        "X": "Não",
+        "Z": "Não"
+      },
+      "mImp": "Moderado",
+      "mViab": "Limitada",
+      "mRisk": "Baixo",
+      "recorrenciaRef": "",
+      "mitigDesc": "",
+      "riscoOverride": "",
+      "riscoJust": "",
+      "ptOverride": "",
+      "ptJust": "",
+      "ptResp": "",
+      "ptData": ""
+    },
+    {
+      "id": 2,
+      "item": "TREINO-001-02",
+      "desc": "Controle sem falhas",
+      "cwe": "",
+      "collapsed": true,
+      "imported": false,
+      "src": null,
+      "sigla": "AAA",
+      "efetivo": "Sim",
+      "expo": "",
+      "priv": "",
+      "det": "",
+      "tech": "",
+      "exploitMaturity": "",
+      "cont": "Não",
+      "recorrente": "Não",
+      "recorrenciaConfirmada": "Não",
+      "mitig": "Não",
+      "atq": "Não",
+      "atqRel": "",
+      "imp": {
+        "D": "Não",
+        "F": "Não",
+        "G": "Não",
+        "H": "Não",
+        "I": "Não",
+        "J": "Não",
+        "K": "Não",
+        "L": "Não"
+      },
+      "viab": {
+        "A": "Não",
+        "R": "Não",
+        "U": "Não",
+        "X": "Não",
+        "Z": "Não"
+      },
+      "mImp": "Moderado",
+      "mViab": "Limitada",
+      "mRisk": "Baixo",
+      "recorrenciaRef": "",
+      "mitigDesc": "",
+      "riscoOverride": "",
+      "riscoJust": "",
+      "ptOverride": "",
+      "ptJust": "",
+      "ptResp": "",
+      "ptData": ""
+    }
+  ],
+  "mit": {
+    "just": "",
+    "gaugeOverride": "",
+    "gaugeJust": ""
+  }
+}

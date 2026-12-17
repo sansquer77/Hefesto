@@ -87,5 +87,6 @@ benchmark-results/
 !/docs/exemplo-manual/
 /docs/exemplo-manual/*
 !/docs/exemplo-manual/manifesto.json
+!/docs/exemplo-manual/calculadora-v7.json
 !/docs/exemplo-manual/roe.md
 !/docs/exemplo-manual/relatorio.md

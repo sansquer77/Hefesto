@@ -44,6 +44,51 @@ class Links(unittest.TestCase):
         self.body["roe"] = upload(roe or ("Manifesto Hefesto — " + json.dumps(m)).encode())
         self.call("registrar", dict(manifesto=upload(json.dumps(m).encode()), roe=self.body["roe"]), "autor")
 
+    def test_calculadora_mista(self):
+        empty = (b"# Teste sem achados\nCampanha: TREINO-001\n" +
+                 "Versão: 1\nTarefa: T-002\n- Confirmed findings: **0**\nGASIC|Hefesto\n".encode())
+        self.m["evidencias"].append(dict(tarefa="T-002",sha256=g.digest(empty)))
+        self.register()
+        self.body["reports"].append(upload(empty,"zero.md"))
+        with self.assertRaises(g.ReviewError):
+            self.call("prever-calculadora")
+        self.call("revisar")
+        info = self.call("prever-calculadora")
+        self.assertEqual([x["task"] for x in info["tests"]],["T-001","T-002"])
+        entries = []
+        for i, test in enumerate(info["tests"],1):
+            fields = {k: "" if "" in vals else "Não" for k,vals in info["options"].items()}
+            fields.update({k:dict.fromkeys(flags,"Não") for k,flags in info["flags"].items()})
+            entries.append(dict(fields,item=f"C01-0{i}",desc=test["desc"],sigla="AAA",
+                                origin=test["origin"],efetivo="Sim" if i==2 else "Não"))
+        form = dict(info["meta"],os="OS-1",obj="Objetivo",confirmed=True,entries=entries,
+                    apps=[dict(sigla="AAA",nome="Aplicação",tier="Tier 1",bia="Sim")])
+        def download(**changes):
+            return json.loads(self.call("calculadora",dict(self.body,form=dict(form,**changes))))
+        result = download()
+        self.assertEqual(set(result),{"schemaVersion","regua","meta","vulns","mit"})
+        self.assertEqual([r["efetivo"] for r in result["vulns"]],["Não","Sim"])
+        self.assertEqual(result["vulns"][1]["cwe"],"")
+        extra = dict(entries[1],item="C01-03",origin="manual",efetivo="Oportunidade de Melhoria")
+        self.assertEqual(len(download(entries=entries+[extra])["vulns"]),3)
+        for invalid in [entries[:1],entries+[extra,extra],[dict(entries[0],cwe="CWE-20"),entries[1]]]:
+            with self.assertRaises(g.ReviewError):
+                download(entries=invalid)
+        with self.assertRaises(g.ReviewError):
+            download(confirmed=False)
+        with self.assertRaises(g.ReviewError):
+            self.call("prever-calculadora",dict(self.body,reports=self.body["reports"][:1]))
+
+    def test_calculadora_zero(self):
+        self.raw = self.raw.split(b"## Summary")[0]+b"- **Total findings**: 0\nGASIC|Hefesto\n"
+        self.m["evidencias"][0]["sha256"] = g.digest(self.raw)
+        self.body["reports"] = [upload(self.raw)]
+        self.register()
+        self.call("revisar")
+        item, = self.call("prever-calculadora")["tests"]
+        self.assertEqual(item["status"],"Zero achados declarados")
+        self.assertNotIn("efetivo",item)
+
     def test_paginas_filtros_e_exportacao(self):
         for i in range(12):
             m = dict(self.m, campanha=f"TESTE-{i}", empresa="São Paulo", evidencias=[])

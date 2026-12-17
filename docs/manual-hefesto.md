@@ -9,7 +9,7 @@ O painel registra trabalhos, organiza revisões e produz documentos a partir de 
 ### Escolha seu ponto de partida
 
 - **Administrador do servidor** — páginas 2, 3 e 11. Instale o painel, configure o endereço privado, crie as contas locais e valide o acesso.
-- **Auditor responsável** — páginas 4 e 5. Prepare a autorização e o manifesto, registre a versão e acompanhe a decisão do revisor.
+- **Auditor responsável** — páginas 4, 5 e 12. Prepare a autorização e o manifesto, registre a versão e acompanhe a decisão do revisor.
 - **Revisor e coordenador** — páginas 6 e 7. Confira os relatórios e a minuta do papel de trabalho antes da emissão.
 - **Custodiante da trilha e SOC** — página 8. Verifique os registros de agentes e trate lacunas de integridade.
 - **Equipe técnica** — páginas 9 e 10. Consulte o mapa das funções, os limites de cada componente e a solução de problemas.
@@ -333,3 +333,27 @@ A pasta /var/lib/hefesto-backups recebe uma cópia SQLite validada por execuçã
 - **Restaure em outro arquivo.** Siga os comandos da seção Continuidade e restauração em deploy/README.md. Informe o hash guardado pelo custodiante. Compare a quantidade de eventos e o checkpoint retornados com os da cópia selecionada.
 - **Reconcilie as diferenças.** Uma cópia diária pode deixar de fora até 24 horas de alterações, ou mais se houver falhas. Obtenha aprovação antes de alterar HEFESTO_PANEL_DB em /etc/hefesto/painel.env.
 - **Valide o retorno.** Reinicie o painel, teste acesso, histórico e exportação. Faça novo backup e reative o timer. Libere os usuários somente após a conferência. Registre o tempo de recuperação e as lacunas identificadas.
+
+## 12   Exportar para calculadora
+
+### Preparar os testes
+
+1. Na versão vigente e conferida da campanha, escolha **Gerenciar > Exportar para calculadora**. O painel emite um JSON por versão. Não misture suportes de campanhas diferentes.
+2. Selecione todos os relatórios Markdown vinculados à versão, inclusive os que registram zero achados. Clique em **Preparar testes**. O painel verifica os hashes e compara as contagens declaradas com os títulos de achados reconhecidos.
+3. Confira a ordem de serviço, o objetivo, a data e a aplicação. Informe sigla, nome, Tier e BIA. Para trabalhos com mais de uma aplicação, adicione as demais e confira a sigla de cada teste.
+
+### Conferir a cobertura
+
+O painel inclui cada achado individual e cria uma linha por relatório que declara zero achados. A contagem do resumo não vira uma linha adicional. Um relatório pode reunir vários procedimentos sem detalhar quais terminaram sem falha.
+
+Compare a lista com o plano do trabalho. Use **Adicionar teste sem registro individual** para incluir cada teste executado que ficou fora da lista. Se houver vários testes em um relatório sem achados, descreva o primeiro na linha sugerida e acrescente os demais. Não atribua efetividade a um procedimento inconclusivo.
+
+Escolha **Sim**, **Não** ou **Oportunidade de Melhoria** para a efetividade de cada controle. O campo CWE fica vazio quando não há classificação conferida. Consulte o relatório da versão para ver as pendências. A régua dos exemplos não possui campo específico para CVE ou situação da conferência.
+
+### Conferir a régua e baixar
+
+Abra **Parâmetros da régua e mitigação** em cada item. Confira sobretudo os indicadores binários iniciados em Não. Os valores iniciais mImp Moderado, mViab Limitada e mRisk Baixo reproduzem o modelo V7.0. Recalcule na calculadora antes de utilizar o resultado.
+
+Confirme a cobertura e clique em **Baixar JSON da calculadora**. Importe o arquivo na calculadora e confira a quantidade de linhas e as aplicações. Os ajustes feitos para a exportação não alteram os suportes e não são salvos no cadastro.
+
+O arquivo docs/exemplo-manual/calculadora-v7.json contém dois itens fictícios, um com falha e um sem falha.

@@ -159,3 +159,6 @@ nav.bar select { width: auto; margin: 0 }
 #catalogRows details { background:var(--header); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:10px; overflow-wrap:anywhere }
 #catalogRows summary { color:var(--focus); cursor:pointer; font-weight:600 }
 #catalogRows pre { white-space:pre-wrap; max-height:42vh; overflow:auto; font-size:13px }
+#calculator fieldset { border:1px solid var(--line); padding:14px; border-radius:10px }
+#calculator legend { color:var(--focus); padding:0 6px }
+#calculator details, #calculator .grid { margin:14px 0 }
