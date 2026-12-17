@@ -55,7 +55,7 @@ export default function NotifyPage() {
 
   const [open, setOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<NotificationChannel | null>(null);
-  const [form, setForm] = React.useState<ChannelForm>(emptyForm("dingtalk"));
+  const [form, setForm] = React.useState<ChannelForm>(emptyForm("email"));
   const [saving, setSaving] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
 
@@ -102,7 +102,7 @@ export default function NotifyPage() {
 
   function openAdd() {
     setEditing(null);
-    setForm(emptyForm(meta?.kinds[0]?.kind ?? "dingtalk"));
+    setForm(emptyForm(meta?.kinds[0]?.kind ?? "email"));
     setOpen(true);
   }
 
@@ -303,7 +303,7 @@ export default function NotifyPage() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Notifications</h1>
           <p className="text-muted-foreground text-sm">
-            Push findings to DingTalk / Feishu / WeCom and other channels · each channel has its own delivery timing and filter rules
+            Push findings by email · each channel has its own delivery timing and filter rules
           </p>
         </div>
         {meta && (

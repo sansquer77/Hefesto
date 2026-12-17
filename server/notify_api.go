@@ -278,6 +278,10 @@ func (s *Server) notifyUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		notifyChannelLookupErr(w, err)
 		return
 	}
+	if current.Kind != notify.KindEmail {
+		writeErr(w, http.StatusGone, "this notification channel type is no longer supported; create an email channel")
+		return
+	}
 	var req notifyChannelRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, "request body is not valid JSON: "+err.Error())

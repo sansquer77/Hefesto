@@ -101,7 +101,7 @@ func scanNotificationChannel(sc interface{ Scan(...any) error }) (*NotificationC
 // then by id. Sorting in SQL keeps the UI and the dispatcher on the same stable order.
 func (d *DB) ListNotificationChannels(ctx context.Context) ([]*NotificationChannel, error) {
 	rows, err := d.QueryContext(ctx, `SELECT `+notificationChannelCols+` FROM notification_channels
-ORDER BY enabled DESC, id`)
+WHERE kind=$1 ORDER BY enabled DESC, id`, notify.KindEmail)
 	if err != nil {
 		return nil, err
 	}
@@ -134,16 +134,17 @@ func (d *DB) NotificationChannelByID(ctx context.Context, id int64) (*Notificati
 // echoing back config fields it never displayed — echoing them back is exactly
 // how "a masked value overwrote the real secret" accidents happen.
 func (d *DB) SaveNotificationChannel(ctx context.Context, c *NotificationChannel) (int64, error) {
+	if c.Kind != notify.KindEmail {
+		return 0, fmt.Errorf("unsupported notification channel %q; only email is available", c.Kind)
+	}
 	if c.Mode == "" {
 		c.Mode = NotifyModeRealtime
 	}
 	// Deliberately **no** special-casing of 0 here: 0 is a valid configuration meaning "no rate limit".
 	//
 	// This used to be `if c.RatePerMin <= 0 { c.RatePerMin = default }`, meant as "give a
-	// safe default when unspecified", but that also swallowed "explicitly set to 0" — the docs,
-	// the UI hint, and takeTokens all interpret 0 as unlimited, while this layer alone silently
-	// changed it to 20 (DingTalk/WeCom/Telegram) or 100 (Feishu). Operators thought they had
-	// lifted the limit while actually being capped at 20/min with no hint at all.
+	// safe default when unspecified", but that also swallowed "explicitly set to 0". The docs,
+	// UI and takeTokens all interpret 0 as unlimited, so this layer stores it as-is.
 	//
 	// Only the caller knows the difference between "unspecified" and "explicit 0" (field absent
 	// vs explicitly 0 in the request body), so the default is filled by the server layer when
@@ -391,7 +392,7 @@ WHERE NOT fanned_out ORDER BY id FOR UPDATE SKIP LOCKED LIMIT $1`, limit)
 // extra timing question of "when does a config change take effect".
 func listEnabledNotificationChannelsTx(ctx context.Context, tx *sql.Tx) ([]*NotificationChannel, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, name, kind, config, mode, filter, rate_per_min
-FROM notification_channels WHERE enabled ORDER BY id`)
+FROM notification_channels WHERE enabled AND kind=$1 ORDER BY id`, notify.KindEmail)
 	if err != nil {
 		return nil, err
 	}

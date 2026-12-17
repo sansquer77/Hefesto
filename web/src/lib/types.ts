@@ -990,7 +990,7 @@ export interface NoiseStatus {
   }[];
 }
 
-// ---- Vulnerability IM push ----
+// ---- Vulnerability email push ----
 
 // NotificationFilter is a channel's filter conditions; all fields are optional, absent means no filtering.
 // The backend validates none of them: a malformed config counts as "matched" (better to over-push than to miss).

@@ -1,4 +1,4 @@
-// Package notify implements the IM / email push channel adapters for vulnerability
+// Package notify implements the email push channel adapter for vulnerability
 // findings.
 //
 // Layering: this package is a **leaf package** that depends only on the standard
@@ -10,23 +10,14 @@
 // host only does orchestration on the server side.
 //
 // Concurrency contract: Channel implementations must be **stateless**. The same
-// Channel instance is shared concurrently by multiple channel configurations (even
-// multiple bot instances of the same channel); all credentials are passed in via
-// the cfg parameter, and caching things like a webhook URL into fields of the
-// implementation itself is not allowed.
+// Channel instance is shared concurrently by multiple email configurations; all
+// credentials are passed in via the cfg parameter.
 package notify
 
 // Channel kind identifiers. The values are also the valid set of
 // notification_channels.kind, whitelisted on the server side (same approach as
 // findings.status — no DB CHECK constraint, so adding channels later is easy).
-const (
-	KindDingTalk = "dingtalk" // DingTalk custom bot
-	KindFeishu   = "feishu"   // Feishu (incl. Lark) custom bot
-	KindWeCom    = "wecom"    // WeCom group bot
-	KindWebhook  = "webhook"  // Generic webhook: custom method/headers/JSON template
-	KindTelegram = "telegram" // Telegram Bot API
-	KindEmail    = "email"    // SMTP email
-)
+const KindEmail = "email" // SMTP email
 
 // Event kinds, corresponding to notification_events.kind.
 const (
@@ -35,7 +26,7 @@ const (
 )
 
 // InitKind is the fallback value for an empty kind in config.
-const InitKind = KindDingTalk
+const InitKind = KindEmail
 
 // severityRank maps vulnerability severity to comparable ordinals. Unknown
 // severities return 0, so any min_severity setting keeps unknown severities

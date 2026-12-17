@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/Autumn-27/hefesto/notify"
 )
 
 // This file is the claiming and state-transition layer for delivery jobs.
@@ -37,8 +39,8 @@ const MaxNotifyAttempts = 3
 // With a bound, the overflow stays in the database as the next batch and goes out naturally
 // in the next period; nothing is lost.
 //
-// Why 500: it is the order of magnitude that, once rendered, still "has readable content"
-// within WeCom's 4096-byte limit; any larger value just moves the truncation point later.
+// Why 500: it keeps a digest bounded in memory while leaving the full event set
+// available for later delivery rounds.
 const MaxDigestBatchSize = 500
 
 // NotificationDelivery is one delivery job, including the channel config and event
@@ -390,8 +392,8 @@ type NotificationDeliveryFilter struct {
 }
 
 func (f NotificationDeliveryFilter) where() (string, []any) {
-	var conds []string
-	var args []any
+	var conds = []string{"c.kind=$1"}
+	var args = []any{notify.KindEmail}
 	if f.ChannelID > 0 {
 		args = append(args, f.ChannelID)
 		conds = append(conds, fmt.Sprintf("d.channel_id=$%d", len(args)))
@@ -422,7 +424,8 @@ func (d *DB) ListNotificationDeliveries(ctx context.Context, f NotificationDeliv
 
 	var total int
 	if err := d.QueryRowContext(ctx, `SELECT count(*) FROM notification_deliveries d
-JOIN notification_events e ON e.id = d.event_id`+where, args...).Scan(&total); err != nil {
+JOIN notification_events e ON e.id = d.event_id
+JOIN notification_channels c ON c.id = d.channel_id`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
@@ -445,8 +448,7 @@ JOIN notification_events e ON e.id = d.event_id`+where, args...).Scan(&total); e
 }
 
 // truncateNotifyError truncates an error message to the length the column accepts.
-// Channel response bodies can be very long (especially when a generic webhook hits a
-// self-hosted service); not truncating would bloat the history list payload.
+// SMTP errors can be long; not truncating would bloat the history list payload.
 func truncateNotifyError(msg string) string {
 	const max = 500
 	if len(msg) <= max {

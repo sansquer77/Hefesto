@@ -29,7 +29,7 @@ func htmlSeverityColor(severity string) string {
 
 // htmlTitle returns the email subject.
 func htmlTitle(m Message) string {
-	return markdownTitle(m)
+	return messageTitle(m)
 }
 
 // htmlBody renders the email body HTML. maxRunes<=0 means no truncation.

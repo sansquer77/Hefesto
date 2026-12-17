@@ -1430,23 +1430,17 @@ CREATE TRIGGER trg_task_intercept_rules_upd BEFORE UPDATE ON task_intercept_rule
 --   notification_deliveries delivery jobs (produced by fan-out outside the transaction, carrying state/retry/batch)
 -- =====================================================================
 
--- Channel instance: any number of instances per kind (e.g. one DingTalk bot each for the "incident group" and the "daily group").
+-- Channel instance: any number of email instances, each with its own filters.
 -- kind values are validated by a server-side whitelist, no CHECK: same as findings.status,
 -- adding a channel kind later must not require a schema change.
 CREATE TABLE IF NOT EXISTS notification_channels (
     id           BIGSERIAL PRIMARY KEY,
     name         TEXT NOT NULL,
-    -- dingtalk DingTalk / feishu Feishu (Lark) / wecom WeCom (WeChat Work) / webhook generic / telegram / email
+    -- email
     kind         TEXT NOT NULL,
     enabled      BOOLEAN NOT NULL DEFAULT true,
     -- Credentials (encrypted at rest by db/secrets.go, masked when echoed to the UI; see notify.MaskConfig).
-    -- The six channel kinds differ wildly in fields, so one JSONB column + strict per-kind validation on the Go
-    -- side avoids a pile of NULL columns per channel:
-    --   dingtalk {webhook,secret}
-    --   feishu   {webhook,secret}
-    --   wecom    {webhook}
-    --   webhook  {url,method,content_type,headers{},body_template}
-    --   telegram {bot_token,chat_id,base_url}
+    -- The email fields live in one JSONB column with strict validation in Go:
     --   email    {host,port,username,password,from,to[],tls}
     config       JSONB NOT NULL DEFAULT '{}',
     -- Delivery timing: realtime pushes on hit / digest joins a batch aggregated into one message per the global period.
@@ -1457,9 +1451,9 @@ CREATE TABLE IF NOT EXISTS notification_channels (
     --   vulnclass_include/exclude keyword arrays (case-insensitive substring); empty include = accept all
     --   on_status_change   bool, only meaningful in realtime mode
     filter       JSONB NOT NULL DEFAULT '{}',
-    -- Per-minute delivery cap; 0 = unlimited. Default 20 matches DingTalk/WeCom official hard limits.
+    -- Per-minute delivery cap; 0 = unlimited. Email defaults to 60 messages/minute.
     -- Over-limit messages are not dropped, only deferred to the next tick.
-    rate_per_min INTEGER NOT NULL DEFAULT 20,
+    rate_per_min INTEGER NOT NULL DEFAULT 60,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );

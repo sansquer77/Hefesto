@@ -86,7 +86,7 @@ func secretFixture(t *testing.T, d *DB, legacy bool) (r secretRows) {
 		d.Exec(`DELETE FROM notification_channels WHERE id=$1`, r.ch)
 		d.Exec(deleteSecretSettings)
 	})
-	env, cfg := `{"Authorization":"mcp-plain-tok"}`, `{"url":"https://h.example","headers":{"X":"hook-plain-secret"}}`
+	env, cfg := `{"Authorization":"mcp-plain-tok"}`, `{"host":"smtp.example.com","port":587,"username":"u","password":"hook-plain-secret","from":"a@example.com","to":["b@example.com"]}`
 	if legacy {
 		ins := func(id *int64, q string, args ...any) {
 			if err := d.QueryRow(q, args...).Scan(id); err != nil {
@@ -101,7 +101,7 @@ func secretFixture(t *testing.T, d *DB, legacy bool) (r secretRows) {
 		}
 		ins(&r.mcp, `INSERT INTO mcp_servers(name,transport,env) VALUES ('t-sec','http',$1) RETURNING id`, env)
 		ins(&r.cred, `INSERT INTO task_credentials(task_id,domain,username,password) VALUES ($1,'x.example','u','plain-pass') RETURNING id`, r.task)
-		ins(&r.ch, `INSERT INTO notification_channels(name,kind,config) VALUES ('t-sec','webhook',$1) RETURNING id`, cfg)
+		ins(&r.ch, `INSERT INTO notification_channels(name,kind,config) VALUES ('t-sec','email',$1) RETURNING id`, cfg)
 		return r
 	}
 	r.llm, err = d.SaveProfile(&LLMProfile{Name: "t-sec", Format: "openai", Model: "m", APIKey: "sk-plain-llm", Proxy: llmProxyPlain})
@@ -119,7 +119,7 @@ func secretFixture(t *testing.T, d *DB, legacy bool) (r secretRows) {
 		r.cred = c.ID
 	}
 	if err == nil {
-		r.ch, err = d.SaveNotificationChannel(context.Background(), &NotificationChannel{Name: "t-sec", Kind: "webhook", Config: json.RawMessage(cfg)})
+		r.ch, err = d.SaveNotificationChannel(context.Background(), &NotificationChannel{Name: "t-sec", Kind: "email", Config: json.RawMessage(cfg)})
 	}
 	if err != nil {
 		t.Fatal(err)

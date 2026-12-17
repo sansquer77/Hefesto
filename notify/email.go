@@ -142,7 +142,7 @@ func (c emailChannel) Send(ctx context.Context, cfg map[string]any, m Message) (
 // because net/smtp's Client hides the underlying connection in unexported
 // fields that callers cannot reach; once handed over, the preset deadline is
 // the only fallback. This also covers blocking during the handshake.
-// Control hooks blockInternalDial, sharing the same guard as the HTTP channels.
+// Control hooks blockInternalDial, sharing the notification egress guard.
 // Without it SMTP would be the gap in the whole SSRF defense: host set to
 // 169.254.169.254 or 127.0.0.1 would connect directly, and when the
 // smtp.NewClient handshake fails it wraps the peer's reply line into the error,
