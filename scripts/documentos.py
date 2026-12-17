@@ -3,6 +3,8 @@ from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 import re
+import classificacoes
+import catalogo
 from xml.sax.saxutils import escape
 
 from docx import Document
@@ -74,7 +76,14 @@ def conclusion(raw):
     return matches[0] if matches else ""
 
 
-def evidence(paths, records):
+def evidence(paths, records, findings=None):
+    if not paths:
+        return []
+    with catalogo.opened() as source:
+        return _evidence(paths, records, findings, source)
+
+
+def _evidence(paths, records, findings, source):
     """Verifica os bytes antes de extrair qualquer trecho para a prévia ou exportação."""
     event = records[0][0]
     manifest = event["manifesto"]
@@ -86,6 +95,7 @@ def evidence(paths, records):
               and records[-1][0].get("roe_sha256") == event["roe_sha256"],
               "Para incluir suportes, conclua a conferência humana da versão vigente.")
     rows = []
+    index = classificacoes.catalog() if paths else {}
     for path in paths:
         data = read_file(path, 4000000)
         lines = data.decode("utf-8-sig").splitlines()
@@ -125,7 +135,10 @@ def evidence(paths, records):
                     text.append(item)
                 summary = "\n".join(text)
                 require(len(summary) <= 4000, "Resumo extenso demais. Revise a fonte.")
-                hits.append((i+1, summary))
+                data, annotated = classificacoes.classify(index, event, sha, i+1, summary, approved[sha]["tarefa"], source)
+                if findings is not None:
+                    findings.append(data)
+                hits.append((i+1, annotated))
         require(hits, "Relatório sem achados ou contagem reconhecível.")
         require(len(rows)+len(hits) <= 150, "Mais de 150 referências. Separe por teste.")
         rows.extend((path.name, number, text, sha) for number, text in hits)
@@ -137,7 +150,7 @@ def provenance(records, rows):
     event = records[0][0]
     review = records[-1][0]
     m = event["manifesto"]
-    notes = [NOTICE]
+    notes = [NOTICE, "Referências em texto livre permanecem pendentes de conferência. Somente a ficha de classificação registra a decisão independente."]
     if review.get("atestado"):
         notes.append(f"Conferência humana · {review['autor']} · registro {review['registro']}")
     else:

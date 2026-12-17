@@ -142,3 +142,20 @@ summary { cursor:pointer }
 nav.bar { justify-content: flex-end; margin: 18px 0 }
 nav.bar label { display: flex; align-items: center; gap: 10px; margin-right: auto }
 nav.bar select { width: auto; margin: 0 }
+#audit { margin-top: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 16px 20px }
+#audit summary { color: var(--orange); cursor: pointer; font-weight: 700 }
+#audit .bar { margin-top: 14px }
+#audit label { flex: 1 }
+#auditHash { font: 13px monospace; overflow-wrap: anywhere; color: var(--muted) }
+#auditStatus[data-alert], #audit tr[data-error] { color: var(--focus) }
+#audit td { max-width: 280px; white-space: normal; overflow-wrap: anywhere }
+#catalog { width:min(1100px,92vw); overflow-y:auto }
+#sources { display:flex; gap:8px; border-bottom:1px solid var(--line); margin-bottom:18px }
+#sources button { border:none; border-radius:0; color:var(--muted) }
+#sources [aria-selected=true] { color:var(--orange); border-bottom:3px solid var(--orange); background:var(--raised) }
+#catalogForm { display:flex }
+#catalogQuery { flex:1; margin:0 }
+#catalogInfo { color:var(--muted); overflow-wrap:anywhere }
+#catalogRows details { background:var(--header); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:10px; overflow-wrap:anywhere }
+#catalogRows summary { color:var(--focus); cursor:pointer; font-weight:600 }
+#catalogRows pre { white-space:pre-wrap; max-height:42vh; overflow:auto; font-size:13px }

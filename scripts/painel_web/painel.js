@@ -1,6 +1,6 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const dialog = document.querySelector("dialog");
+const dialog = document.querySelector('dialog[aria-labelledby="title"]');
 const editor = $("editor");
 const states = ["Pendente","Conferida","Legada","Revogada","Vencida"];
 let pageNumber = 1, serial = 0, pending, report, lockedUser = "", dirty = false, busy = false;
@@ -23,6 +23,9 @@ function notify(error) {
   target.scrollIntoView({block:"nearest"});
 }
 function sessionLock() {
+  $("catalog").close();
+  $("audit").open = false;
+  stopAudit();
   clearTimeout(warningTimer); clearTimeout(expiryTimer);
   $("warning").hidePopover();
   if (dialog.open) {
@@ -68,13 +71,13 @@ async function api(op, data = {}) {
   if (response.headers.has("Content-Disposition")) {
     const suffix = data.id ? "-" + data.id + "-v" + data.version : "";
     const date = new Date().toISOString().slice(0,19).replaceAll(":","-");
-    save(await response.blob(), "Hefesto-" + op + suffix + "-" + date + "Z" + (op==="pt"?".docx":".pdf"));
+    save(await response.blob(), "Hefesto-" + op + suffix + "-" + date + "Z" + (op==="achados"?"."+data.formato:op==="pt"?".docx":".pdf"));
     return;
   }
   return response.json();
 }
 function draw(data) {
-  const table = document.querySelector("tbody");
+  const table = document.querySelector("#home > .scroll tbody");
   table.replaceChildren();
   pageNumber = data.page;
   $("position").textContent = "Página " + data.page + " de " + data.pages;
@@ -384,12 +387,22 @@ function configure(op, row={}) {
     field("registro","Referência independente da autorização");
   }
   if (["relatorio","pt"].includes(op) && row.state==="Conferida") field("reports","Relatórios Hefesto do teste (.md, opcionais)","file",false);
+  if (["achados","pt","relatorio"].includes(op))
+    editor.append(element("p","Referências sem validação independente ficam pendentes de conferência, mesmo com a ROE conferida."));
+  if (op === "achados") {
+    field("reports","Relatórios Markdown vinculados à versão","file");
+    const label = element("label","Formato dos achados");
+    const select = element("select");
+    select.name="formato";
+    for (const [key,name] of Object.entries({xlsx:"Excel",csv:"CSV",json:"JSON"})) select.add(new Option(name,key));
+    label.append(select); editor.append(label);
+  }
   if (op === "pt") {
     field("strategy","Estratégia de teste aprovada","area");
     for (const key of ["Ordem de serviço","Título do teste","Período analisado","Elaborado por","Universo","Fonte","Critério","Amostra"])
       field(key,key,"text",false);
   }
-  const submit = element("button", {registrar:"Registrar",revisar:"Comparar ROE e manifesto",revogar:"Confirmar revogação",pt:"Conferir e gerar minuta",relatorio:"Baixar PDF"}[op]);
+  const submit = element("button", {registrar:"Registrar",revisar:"Comparar ROE e manifesto",revogar:"Confirmar revogação",pt:"Conferir e gerar minuta",achados:"Baixar achados",relatorio:"Baixar PDF"}[op]);
   if (["relatorio","pt"].includes(op) && row.state!=="Conferida")
     editor.prepend(element("p","Sem suportes nesta situação. Anexos exigem uma versão conferida e vigente."));
   editor.append(submit);
@@ -438,7 +451,7 @@ function configure(op, row={}) {
         return;
       }
       await api(op,data);
-      finish({pt:"Minuta gerada.",relatorio:"PDF gerado.",revisar:"Conferência humana registrada.",revogar:"Versão revogada."}[op]); await refresh();
+      finish({achados:"Achados exportados.",pt:"Minuta gerada.",relatorio:"PDF gerado.",revisar:"Conferência humana registrada.",revogar:"Versão revogada."}[op]); await refresh();
     } catch(error) {notify(error);} finally {busy=false; submit.disabled = false;}
   };
 }
@@ -467,12 +480,13 @@ async function manage(row) {
   if (row.state!=="Superada") actions.append(button("Nova versão",()=>{
     if(canDiscard()) registration({...m,versao:m.versao+1,evidencias:undefined});
   }));
-  for (const [op,title] of Object.entries({revisar:"Revisar",revogar:"Revogar",relatorio:"Relatório PDF",pt:"Papel de trabalho"})) {
-    if (op==="pt" && document.querySelector("main[data-lab]")) continue;
+  for (const [op,title] of Object.entries({revisar:"Revisar",revogar:"Revogar",achados:"Exportar achados",relatorio:"Relatório PDF",pt:"Papel de trabalho"})) {
+    if (op==="achados" && row.state!=="Conferida") continue;
     if (op==="revisar" && (own || row.state!=="Pendente")) continue;
     if (op==="revogar" && ["Revogada","Superada"].includes(row.state)) continue;
     actions.append(button(title,()=>configure(op,row)));
   }
+  actions.append(button("Catálogos oficiais",()=> $("openCatalog").onclick()));
   dialog.showModal();
 }
 $("new").onclick = () => {registration();dialog.showModal();};
@@ -501,4 +515,149 @@ $("pdf").onclick = () => {
   if (report && confirm("Exportar as "+report.count+" versões filtradas de todas as páginas?"))
     api("painel",{...report.options,snapshot:report.snapshot}).catch(notify);
 };
+
+let auditTimer, auditRevision=0, auditPaused=false, auditReport;
+function stopAudit() {
+  clearTimeout(auditTimer);
+  auditRevision++;
+  auditReport=null;
+  $("auditPdf").disabled=true;
+  $("auditRows").replaceChildren();
+  for (const id of ["auditStatus","auditStats","auditHash","auditQuery"]) $(id).textContent="";
+  $("auditQuery").value="";
+  auditPaused=false;
+  $("auditPause").textContent="Pausar";
+}
+async function readAudit() {
+  clearTimeout(auditTimer);
+  if (!$("audit").open || document.hidden || $("home").hidden) return;
+  const revision=++auditRevision, query=$("auditQuery").value;
+  const status=$("auditStatus");
+  $("auditPdf").disabled=true;
+  status.textContent="Verificando a réplica…";
+  try {
+    const data=await api("auditor",{query});
+    if (revision!==auditRevision) return;
+    status.removeAttribute("data-alert");
+    status.textContent=data.source+" · "+(data.total?"Cadeia verificada":"Sem eventos")+" · "+data.checked+
+      (auditPaused?" · Atualização pausada":" · Atualização automática");
+    $("auditStats").textContent="Exibindo "+data.rows.length+" mais recentes de "+data.matched+
+      " filtrados · Total "+data.total+" · Solicitações "+(data.counts.requests||0)+
+      " · Resultados "+(data.counts.results||0)+" · Erros "+(data.counts.errors||0);
+    $("auditHash").textContent=(data.anchored?"Checkpoint localizado":"Sem checkpoint externo")+" · SHA-256 final "+data.head;
+    $("auditRows").replaceChildren();
+    for (const row of data.rows) {
+      const tr=element("tr");
+      if (row.is_error) tr.dataset.error="true";
+      for (const k of ["id","recorded_at","agent_key","task_id","tool","tool_use_id","phase","status"])
+        tr.append(element("td",(row[k]??"—")+(k==="status" && row.is_error?" · ERRO":"")));
+      $("auditRows").append(tr);
+    }
+    auditReport={query,head:data.head};
+    $("auditPdf").disabled=!data.matched || data.matched>1000;
+    if (data.matched>1000) $("auditStats").textContent+=" · Refine a busca para exportar.";
+    if (!auditPaused) auditTimer=setTimeout(readAudit,10000);
+  } catch(error) {
+    if (revision!==auditRevision) return;
+    auditPaused=true;
+    $("auditPause").textContent="Retomar";
+    status.dataset.alert="true";
+    status.textContent=error.message+" Monitor pausado.";
+    $("auditRows").replaceChildren();
+    $("auditStats").textContent=$("auditHash").textContent="";
+  }
+}
+$("audit").ontoggle=()=>$("audit").open?readAudit():stopAudit();
+$("auditRefresh").onclick=readAudit;
+$("auditPause").onclick=()=>{
+  auditPaused=!auditPaused;
+  $("auditPause").textContent=auditPaused?"Retomar":"Pausar";
+  if (auditPaused) {
+    clearTimeout(auditTimer);
+    $("auditStatus").textContent=$("auditStatus").textContent.replace("Atualização automática","Atualização pausada");
+  } else readAudit();
+};
+$("auditQuery").oninput=()=>{
+  auditRevision++;
+  clearTimeout(auditTimer);
+  $("auditPdf").disabled=true;
+  auditTimer=setTimeout(readAudit,350);
+};
+$("auditPdf").onclick=()=>api("auditor-pdf",auditReport).catch(e=>{$("auditStatus").textContent=e.message;});
+document.addEventListener("visibilitychange",()=>{
+  if (!document.hidden && !auditPaused) readAudit();
+});
+
 refresh().catch(notify);
+
+const catalog = $("catalog");
+let sourceKind = "CVE", catalogPage = 1, catalogRevision = 0;
+const searches = {CVE:"", CWE:""};
+async function consult(page=1) {
+  const kind = sourceKind, query = $("catalogQuery").value.trim();
+  searches[kind] = query;
+  const rev = ++catalogRevision;
+  const info=$("catalogInfo"), list=$("catalogRows");
+  list.replaceChildren();
+  $("catalogPage").textContent="";
+  $("catalogBack").disabled=$("catalogNext").disabled=true;
+  info.textContent="Consultando a cópia local…";
+  try {
+    const data = await api("catalogo",{kind,query,page});
+    if (rev!==catalogRevision || !catalog.open) return;
+    catalogPage=page;
+    const source=kind==="CVE" ? "CVE List V5 · "+data.cve_commit : "MITRE CWE · "+data.cwe_versao;
+    info.textContent=source+" · Importado em "+data.importado_utc+" · "+(data.rows.length?"Abra um registro para consultar os detalhes.":"Nenhum resultado nesta versão.");
+    for (const [code,state,description] of data.rows) {
+      const card=element("details"), detail=element("pre","Carregando…");
+      card.append(element("summary",code+" · "+state+" — "+description),detail);
+      card.ontoggle=async()=>{
+        if (!card.open || detail.dataset.loaded) return;
+        try {
+          const record=await api("catalogo",{kind,detail:code});
+          if (record.catalogo_sha256!==data.catalogo_sha256) throw Error("A base mudou. Consulte novamente.");
+          for (const [title,value] of record.sections)
+            detail.before(element("p",title+" · "+value));
+          detail.before(element("h3","Registro de origem"));
+          detail.textContent=record.original;
+          detail.dataset.loaded="1";
+        } catch(e) {detail.textContent=e.message;}
+      };
+      list.append(card);
+    }
+    $("catalogPage").textContent="Página "+page;
+    $("catalogBack").disabled=page===1;
+    $("catalogNext").disabled=!data.more;
+  } catch(e) {if (rev===catalogRevision) info.textContent=e.message;}
+}
+function switchCatalog(kind) {
+  sourceKind=kind;
+  for (const tab of $("sources").children) {
+    const active=tab.id==="tab"+kind;
+    tab.setAttribute("aria-selected",String(active));
+    tab.tabIndex=active?0:-1;
+  }
+  $("catalogPanel").setAttribute("aria-labelledby","tab"+kind);
+  $("catalogQuery").placeholder=kind==="CVE"?"CVE-AAAA-NNNN ou descrição original":"CWE-NNN ou descrição original";
+  $("catalogQuery").value=searches[kind];
+  consult();
+}
+$("openCatalog").onclick=()=>{catalog.showModal();switchCatalog(sourceKind);$("catalogQuery").focus();};
+$("catalogClose").onclick=()=>catalog.close();
+catalog.onclose=()=>{
+  catalogRevision++;
+  $("catalogRows").replaceChildren();
+  $("catalogQuery").value=searches.CVE=searches.CWE="";
+};
+for (const kind of ["CVE","CWE"]) $("tab"+kind).onclick=()=>switchCatalog(kind);
+$("sources").onkeydown=e=>{
+  if (["ArrowLeft","ArrowRight"].includes(e.key)) {
+    e.preventDefault();
+    switchCatalog(sourceKind==="CVE"?"CWE":"CVE");
+    $("tab"+sourceKind).focus();
+  }
+};
+$("catalogForm").onsubmit=e=>{e.preventDefault();consult();};
+$("catalogBack").onclick=()=>consult(catalogPage-1);
+$("catalogNext").onclick=()=>consult(catalogPage+1);
+$("catalogQuery").oninput=()=>{$("catalogBack").disabled=$("catalogNext").disabled=true;};

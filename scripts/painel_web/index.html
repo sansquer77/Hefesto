@@ -9,7 +9,21 @@
 <label>Senha<input type="password" name="password" autocomplete="current-password" required></label>
 <button>Entrar</button></form>
 <section id="home" hidden>
-<div class="bar"><h1>Campanhas</h1><button id="pdf">Exportar painel PDF</button><button id="new">Registrar campanha ou versão</button></div>
+<div class="bar"><h1>Campanhas</h1><button id="openCatalog">Catálogos oficiais</button><button id="pdf">Exportar painel PDF</button><button id="new">Registrar campanha ou versão</button></div>
+<details id="audit">
+<summary>Auditor · Monitor de agentes</summary>
+<div class="bar">
+<label>Buscar agente, tarefa, ferramenta, chamada ou status<input id="auditQuery" type="search" maxlength="128"></label>
+<button id="auditRefresh">Atualizar agora</button>
+<button id="auditPause">Pausar</button>
+<button id="auditPdf" disabled>Exportar eventos PDF</button>
+</div>
+<p id="auditStatus" role="status"></p>
+<p id="auditStats"></p>
+<div class="scroll"><table><thead><tr><th>Evento</th><th>Data UTC</th><th>Agente</th><th>Tarefa</th><th>Ferramenta</th><th>Chamada</th><th>Fase</th><th>Status</th></tr></thead><tbody id="auditRows"></tbody></table></div>
+<p id="auditHash"></p>
+<small>Leitura a cada 10 segundos com esta seção aberta e a aba visível. Cada linha representa uma fase. O PDF inclui até 1.000 eventos filtrados. A cadeia local não comprova cobertura integral.</small>
+</details>
 <div id="cards"></div>
 <p class="notice">Conferida indica revisão humana. Autorização externa não verificada. Execução bloqueada.</p>
 <div class="bar"><h2>Histórico de versões</h2><span id="count" role="status"></span><button id="refresh">Atualizar</button></div>
@@ -30,6 +44,20 @@
 </section>
 <footer>GASIC|Hefesto · Ambiente administrativo · Execução operacional bloqueada</footer>
 </main>
+<dialog id="catalog" aria-labelledby="catalogTitle">
+<div class="bar"><h2 id="catalogTitle">Catálogos oficiais</h2><button id="catalogClose">Fechar</button></div>
+<p>Consulta local. A presença de um identificador não confirma sua aplicabilidade ao achado.</p>
+<div role="tablist" aria-label="Fonte de referência" id="sources">
+<button role="tab" aria-selected="true" aria-controls="catalogPanel" id="tabCVE">CVE · Vulnerabilidades</button>
+<button role="tab" aria-selected="false" aria-controls="catalogPanel" id="tabCWE">CWE · Fraquezas</button>
+</div>
+<section id="catalogPanel" role="tabpanel" aria-labelledby="tabCVE">
+<form id="catalogForm" class="bar"><input aria-label="Identificador ou descrição" type="search" id="catalogQuery" maxlength="128"><button>Consultar</button></form>
+<p id="catalogInfo" role="status"></p>
+<div id="catalogRows"></div>
+<div class="bar"><button id="catalogBack">Anterior</button><span id="catalogPage"></span><button id="catalogNext">Próxima</button></div>
+</section>
+</dialog>
 <dialog aria-labelledby="title"><div class="bar"><h2 id="title"></h2><button id="close">Fechar</button></div>
 <div id="actions"></div><div id="details"></div><p id="error" role="alert"></p><form id="editor"></form></dialog>
 <div id="warning" role="status" popover="manual">A sessão termina em menos de dois minutos. <button id="renew">Entrar novamente</button></div>

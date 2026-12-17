@@ -11,7 +11,7 @@ from pathlib import Path
 
 MARK = "GASIC|Hefesto"
 GENESIS = "0" * 64
-FIELDS = ("recorded_at", "agent_key", "task_id", "tool", "phase", "status", "is_error")
+FIELDS = ("recorded_at", "agent_key", "task_id", "tool_use_id", "tool", "phase", "status", "is_error")
 
 
 def reader(path):
@@ -21,7 +21,7 @@ def reader(path):
     return db
 
 
-def events(db, after=0, head=GENESIS):
+def verified(db, after=0, head=GENESIS):
     rows = db.execute(
         "SELECT id,event_json,previous_hash,event_hash FROM audit_events "
         "WHERE id >= ? ORDER BY id", (after,))
@@ -39,8 +39,15 @@ def events(db, after=0, head=GENESIS):
         if not isinstance(event, dict):
             raise ValueError("evento")
         values = {key: event.get(key) for key in FIELDS}
-        yield index, digest, json.dumps(values, ensure_ascii=True)
+        if any(isinstance(v, (dict, list, float)) for v in values.values()):
+            raise ValueError("metadados")
+        yield index, digest, values
         head, after = digest, index
+
+
+def events(db, after=0, head=GENESIS):
+    for index, digest, values in verified(db, after, head):
+        yield index, digest, json.dumps(values, ensure_ascii=True)
 
 
 def run(db, watch, checkpoint=None):

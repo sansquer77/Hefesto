@@ -66,3 +66,31 @@ Os cartões mostram totais globais da última versão. Filtre a tabela por situa
 5. Clique em **Conferir e gerar minuta**. Confira a conclusão e as referências antes de confirmar o download. Ausências são indicadas na minuta. A exportação preserva o Word editável. O gerador aplica regras fixas da versão conferida do prompt. Não há avaliação semântica automática de conflitos, suficiência das evidências ou conformidade QAR+. O auditor deve revisar esses itens, o vínculo das fontes e a paginação antes da emissão.
 
 As exportações ficam no destino escolhido e não são anexadas ao banco. Use pastas restritas. O painel administrativo não altera o estado da execução operacional.
+
+## Conferência das classificações
+
+Em uma versão vigente conferida, selecione **Gerenciar → Exportar achados → JSON** e anexe os suportes vinculados. O arquivo é uma lista de achados reconhecidos, sem linhas de contagem. Compare a quantidade com a fonte. O trecho de evidência pode conter afirmações incorretas. O sistema não assume que identificadores escritos no texto sejam válidos. A conferência da ROE não aprova classificações.
+
+1. O custodiante usa a lista como base para um registro separado. Preserve campanha, versao, sha256 do suporte e linha do título do achado. Use números inteiros para versão e linha. Remova trecho_nao_validado e situacao da cópia de trabalho. Esses campos não autorizam classificações.
+2. Um revisor diferente do autor da versão e do responsável na ROE compara cada referência com a fonte oficial e a evidência, confirma aplicabilidade e verifica pontuação e vetor. Registre a decisão no processo independente da Auditoria. Não aprove hipóteses, valores aproximados ou resultados de IA sem verificação.
+3. Preencha os campos abaixo na cópia de trabalho. Apenas após a revisão, acrescente o booleano `"conferido": true`. Preserve os registros anteriores relevantes na lista. Não altere o Markdown original.
+
+| Campos | Conteúdo |
+| --- | --- |
+| cwe e cve | Identificadores separados por espaço. Para cada categoria ausente, preencha justificativa_cwe ou justificativa_cve e deixe vazio o identificador correspondente. |
+| cvss e vetor | Pontuação como texto decimal com ponto e vetor completo CVSS 3.0, 3.1 ou 4.0. A versão é extraída do vetor. Sem esses dados o achado permanece pendente. |
+| owasp | Classificação e edição quando aplicável. Inclua fonte de https://owasp.org/ em referencias. |
+| ativo e recomendacao | Ativo afetado e orientação de correção. |
+| referencias | URLs HTTPS separadas por espaços. Para cada CWE use https://cwe.mitre.org/data/definitions/NUMERO.html e para cada CVE use https://www.cve.org/CVERecord?id=IDENTIFICADOR com o código completo. |
+| revisor e protocolo | Login individual e identificador da decisão independente. |
+
+4. Publique o JSON UTF-8 de até 4 MB, sem duplicatas, em /etc/hefesto/classificacoes.json. Permita leitura ao painel e reserve escrita ao custodiante. Preserve o registro aprovado e o hash em local independente. Configure HEFESTO_CLASSIFICACOES com o caminho e HEFESTO_CLASSIFICACOES_SHA256 com o valor hexadecimal de sha256sum no ambiente protegido do serviço. Reinicie o painel e confira novamente a exportação.
+5. Sem configuração ou com ficha incompleta, a classificação fica **Pendente de conferência**. Se o arquivo configurado divergir do hash, o painel recusa a emissão com suportes. A interface não recebe aprovações do navegador. A validação é documental, sem consulta a catálogos externos, autenticação do revisor pelo arquivo ou recálculo da pontuação. A confiança depende da custódia do registro e do ambiente.
+
+### Existência e aplicabilidade
+
+A conferência requer também o [catálogo local](../deploy/README.md#catálogos-offline-cve-e-cwe). Em **Campanhas → Catálogos oficiais** ou em **Gerenciar**, pesquise o código nas abas CVE e CWE e abra o registro. Confira a descrição, produto, versões afetadas, configuração, escopo e evidências. A ausência na cópia instalada não prova inexistência. As abas usam a descrição original e apresentam até 20 resultados por página.
+
+Exporte o JSON do achado para obter catalogo_sha256. No registro de decisões, preserve esse valor e acrescente fundamento com a justificativa técnica de cada vínculo ou ausência. Marque aplicabilidade_conferida como booleano true somente depois da verificação independente. O campo conferido também continua obrigatório. Uma troca do catálogo faz as decisões antigas voltarem à pendência até nova análise. Não copie o novo hash para decisões antigas sem revisão.
+
+Menções no resumo servem apenas como sugestões de consulta. A confirmação exige os campos estruturados. Registros rejeitados ou descontinuados e códigos não localizados bloqueiam a confirmação. A validação local cobre identificadores CVE e fraquezas CWE. Pontuação CVSS e referências OWASP continuam sob revisão documental.

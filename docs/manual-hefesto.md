@@ -174,6 +174,18 @@ Aplique os filtros e confira a contagem antes de clicar em **Exportar painel PDF
 3. Clique em **Baixar PDF**. Abra o PDF identificado pela campanha, versão e data UTC. Confira empresa, responsável, período, referência e hash da ROE, contagens do escopo, decisões e hash do último evento da versão.
 4. Veja as referências de suporte. Cada entrada indica arquivo, linha, trecho reconhecido e SHA-256. Sem anexos, o PDF informa que nenhum relatório foi selecionado.
 
+### Consultar CVE e CWE sem sair da campanha
+
+Abra **Catálogos oficiais** na tela de campanhas ou em **Gerenciar**. Escolha a aba CVE ou CWE, digite o código ou parte da descrição original e clique em **Consultar**. Abra a linha para ver os detalhes. Confira a versão e a data da cópia local. **Fechar** retorna ao trabalho.
+
+Encontrar um código não comprova aplicabilidade. Compare produto, versão e evidência. Registre a decisão independente com o fundamento e o hash do catálogo. Uma troca da base exige nova revisão.
+
+### Classificação dos achados
+
+Na versão conferida vigente, use **Gerenciar > Exportar achados**, anexe os suportes e escolha Excel, CSV ou JSON. Compare a quantidade de achados com o original. Contagens isoladas não geram fichas.
+
+**Pendente de conferência** indica ausência de validação independente. A ROE conferida não aprova referências. O PDF e o Word também distinguem a classificação do trecho original. Consulte docs/governanca.md para registrar a decisão.
+
 ### Formato aceito para evidências
 
 Anexe todos os arquivos .md registrados na última versão conferida e vigente. Campanha, Versão e Tarefa devem coincidir com o cadastro. Arquivos sem esses campos exigem conciliação documentada. Consulte docs/governanca.md. O leitor reconhece título inicial, marcador GASIC|Hefesto em linha própria, contagens e títulos de achados em formato conhecido. Ele extrai resumos e ignora blocos de código. Guarde os suportes originais para conferir evidências que o resumo não reproduz.
@@ -217,20 +229,26 @@ O gerador aplica regras fixas da versão conferida do prompt. Não executa o pro
 
 ### Qual registro consultar
 
-**Histórico administrativo** registra cadastro, revisão e revogação em governanca.sqlite. **Trilha dos agentes** registra solicitações e resultados observados em audit/actions.sqlite. O leitor scripts/auditor.py consulta essa segunda base. O painel administrativo não produz essa trilha nem exibe um monitor ao vivo.
+**Histórico administrativo** registra cadastro, revisão e revogação em governanca.sqlite. **Trilha dos agentes** registra solicitações e resultados observados em audit/actions.sqlite. O leitor scripts/auditor.py consulta essa segunda base. O painel lê uma réplica dessa trilha.
 
 **Auditor de Ambiente** é outro componente do núcleo operacional. Consolida achados e cronologia com um perfil de IA. Não substitui a verificação da cadeia de eventos. O núcleo permanece bloqueado. Um painel vazio ou uma base administrativa nova não demonstram ausência de ações anteriores.
 
+### Monitor no painel
+
+Em **Campanhas**, abra **Auditor · Monitor de agentes**. A seção aberta consulta a réplica a cada dez segundos com a aba visível. Use **Pausar**, **Retomar** ou **Atualizar agora**. O horário exibido indica a leitura, não a atualidade da réplica.
+
+Busque por agente, tarefa, ferramenta, chamada ou status. A tabela mostra os 50 eventos mais recentes. **Exportar eventos PDF** inclui até 1.000 eventos filtrados. Refine a busca para volumes maiores.
+
 ### Acompanhar uma réplica autorizada
 
-O custodiante deve disponibilizar acesso somente leitura à réplica, incluindo WAL e SHM quando ativos. Use conta distinta do escritor e o checkout que contém scripts/auditor.py. O instalador mínimo do painel não copia esse leitor. Ajuste o caminho de exemplo e mantenha o relatório fora da pasta da trilha.
+O custodiante deve disponibilizar acesso somente leitura à réplica, incluindo WAL e SHM quando ativos. Use conta distinta do escritor e o checkout que contém scripts/auditor.py. Configure HEFESTO_AUDIT_DB no ambiente do painel e reinicie o serviço. Ajuste o caminho de exemplo e mantenha o relatório fora da pasta da trilha.
 
 ```sh
 TRILHA=/replica/audit/actions.sqlite
 python3 -B scripts/auditor.py "$TRILHA" --watch
 ```
 
-O leitor mostra o histórico e consulta novidades a cada dois segundos. Ctrl+C encerra o acompanhamento. Leia recorded_at em UTC, agent_key, task_id, tool, phase, status e is_error. Uma linha requested indica solicitação. Uma linha result indica retorno observado. Não conte duas fases como duas ações. O resumo não traz um identificador único de correlação para chamadas simultâneas.
+O leitor mostra o histórico e consulta novidades a cada dois segundos. Ctrl+C encerra o acompanhamento. Leia recorded_at em UTC, agent_key, task_id, tool, phase, status e is_error. Uma linha requested indica solicitação. Uma linha result indica retorno observado. Não conte duas fases como duas ações. Compare tool_use_id quando disponível.
 
 ### Emitir o relatório e agir em caso de alerta
 
@@ -261,7 +279,7 @@ O repositório contém componentes adicionais. Este inventário descreve suas re
 - **Tráfego e evidências** — proxy de registro, extensão de navegador, associação de requisições e respostas aos achados e armazenamento de artefatos sensíveis.
 - **Integrações** — provedores de IA, busca, conectores MCP, notificações, correio e webhooks. Cada destino exige homologação própria.
 - **Análise especializada** — módulos de análise de código, APIs, mudanças de software, reconhecimento, automação de navegador e engenharia reversa.
-- **Relatórios e custódia** — exportações de achados, arquivos de tarefas, trilha local e consolidação de resultados. Não há integração automática dessas bases com o painel administrativo.
+- **Relatórios e custódia** — exportações de achados, arquivos de tarefas, trilha local e consolidação de resultados. O monitor consulta apenas a réplica da trilha de eventos.
 
 ## 10   Diagnóstico e encerramento
 

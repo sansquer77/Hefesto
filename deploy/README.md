@@ -14,7 +14,7 @@ Disponibilize em /mnt/wheels as rodas aprovadas das dependências em painel-requ
 set -eu
 useradd --system --user-group --home-dir /var/lib/hefesto-painel --shell /usr/sbin/nologin hefesto-painel
 install -d /opt/hefesto/scripts/painel_web /opt/hefesto/deploy /opt/hefesto/docs
-install -m 0644 scripts/{painel_web,banco_painel,campanhas,documentos,governanca}.py /opt/hefesto/scripts/
+install -m 0644 scripts/{painel_web,catalogo,classificacoes,auditor,monitor,banco_painel,campanhas,documentos,governanca}.py /opt/hefesto/scripts/
 install -m 0644 scripts/painel_web/* /opt/hefesto/scripts/painel_web/
 install -m 0644 deploy/painel_gunicorn.py /opt/hefesto/deploy/
 install -m 0640 -g hefesto-painel docs/PTx.1-*.docx 'docs/Prompt PT Intermediario VF 5.docx' /opt/hefesto/docs/
@@ -119,4 +119,34 @@ O painel pagina no servidor com 25 versões por padrão e máximo de 100. O filt
 
 Para investigar uma resposta, localize X-Request-ID na aba Rede do navegador e procure o mesmo identificador em `journalctl -u hefesto-painel.service`. Os registros técnicos contêm rota conhecida, código HTTP, duração em milissegundos e tamanho da resposta em bytes. Server-Timing mostra o tempo da aplicação antes do envio. Esses registros não substituem a trilha de auditoria.
 
-Consulte o [laboratório descartável na DigitalOcean](lab/README.md) para testar o painel isolado.
+## Monitor do Auditor
+
+Instale também auditor.py e monitor.py conforme a lista de módulos acima. Configure a réplica e valide as permissões conforme o [guia do Auditor](../docs/auditor.md). A configuração é opcional para o cadastro administrativo. Sem réplica o monitor informa indisponibilidade.
+
+## Classificação dos achados
+
+Atualize o lock offline e as wheels incluindo openpyxl 3.1.5 e dependências antes de atualizar o painel. Instale classificacoes.py junto aos demais módulos. O [procedimento de conferência](../docs/governanca.md#conferência-das-classificações) descreve o JSON independente e as variáveis de ambiente. Sem registro, todos os achados permanecem pendentes.
+
+## Catálogos offline CVE e CWE
+
+Em uma estação autorizada, o custodiante obtém o ZIP completo do repositório [CVE List V5](https://github.com/CVEProject/cvelistV5) fixado em um commit e o ZIP de conteúdo XML integral da [MITRE CWE](https://cwe.mitre.org/data/downloads.html). Use arquivos distintos, sem descompactar. Não use um pacote incremental, ZIP aninhado ou uma vista parcial. Registre origem, data, commit completo e hashes em canal independente. O importador verifica os hashes fornecidos, mas não autentica o publicador nem prova que a cópia está completa.
+
+Transfira os arquivos por meio aprovado. No servidor Linux, com o ambiente Python do painel e conta de administração, informe o commit de 40 caracteres e os dois SHA-256 aprovados em hexadecimal minúsculo. Use um nome novo a cada publicação. Reserve espaço para os dois ZIPs, a base gerada e a cópia anterior.
+
+```sh
+set -eu
+cd /opt/hefesto/scripts
+read -r -p 'Commit CVE: ' commit
+read -r -p 'SHA-256 ZIP CVE: ' hash_cve
+read -r -p 'SHA-256 ZIP CWE: ' hash_cwe
+dest=/etc/hefesto/catalogo-001.sqlite
+../venv/bin/python -B catalogo.py /mnt/cve.zip /mnt/cwe.zip "$dest" \
+  --version "$commit" --cve-hash "$hash_cve" --cwe-hash "$hash_cwe"
+chown root:hefesto-painel "$dest"
+chmod 0440 "$dest"
+sha256sum "$dest"
+```
+
+Confira a saída e registre o hash do SQLite. Em /etc/hefesto/painel.env configure HEFESTO_CATALOGO com o caminho absoluto e HEFESTO_CATALOGO_SHA256 com esse hash. Reinicie o painel. Confira amostras de ambos os catálogos na interface e verifique as versões. A primeira consulta verifica o arquivo inteiro. Não altere a base em uso. Para reverter, recupere o par caminho e hash anterior e reinicie o serviço. Sem configuração, os achados ficam pendentes. Com configuração inválida, a consulta e a emissão com suportes são recusadas.
+
+O painel consulta somente a cópia em disco. A atualização é manual. A troca de hash exige nova conferência dos vínculos. Consulte o [procedimento de governança](../docs/governanca.md#conferência-das-classificações).

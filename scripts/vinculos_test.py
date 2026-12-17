@@ -9,6 +9,8 @@ import tempfile
 import unittest
 
 from docx import Document
+from unittest.mock import patch
+from openpyxl import load_workbook
 
 import campanhas
 import governanca as g
@@ -61,6 +63,48 @@ class Links(unittest.TestCase):
         for invalid in [dict(page=0), dict(size=10000), dict(query=[])]:
             with self.assertRaises(g.ReviewError):
                 self.call("listar", invalid)
+
+    def test_classificacoes(self):
+        self.register()
+        self.call("revisar")
+        body = dict(self.body, formato="json", conferido=True, cwe="CWE-9999999")
+        row, = json.loads(self.call("achados", body))
+        self.assertEqual(row["situacao"], "Pendente de conferência")
+        self.assertFalse(row["cwe"])
+        self.assertIn("Pendente de conferência", self.call("achados",dict(body,formato="csv")).decode())
+        doc = Document(io.BytesIO(self.call("pt")))
+        self.assertIn("Pendente de conferência", doc.tables[3].cell(3,1).text)
+        from catalogo_test import fixture
+        env = fixture(self.db.parent)
+        entry = dict(row, catalogo_sha256=env["HEFESTO_CATALOGO_SHA256"],
+                     fundamento="Conferência independente", aplicabilidade_conferida=True, conferido=True, revisor="revisor", protocolo="REV-01",
+                     cwe="CWE-20", justificativa_cve="Exemplo local", ativo="teste",
+                     recomendacao="=1+1", referencias="https://cwe.mitre.org/data/definitions/20.html",
+                     cvss="0.0", vetor="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N")
+        path = self.db.parent / "catalog.json"
+        def apply(**changes):
+            raw = json.dumps([dict(entry, **changes)]).encode()
+            path.write_bytes(raw)
+            return patch.dict("os.environ", HEFESTO_CLASSIFICACOES=str(path),
+                              HEFESTO_CLASSIFICACOES_SHA256=g.digest(raw))
+        with apply():
+            self.assertFalse(json.loads(self.call("achados",body))[0]["cwe"])
+        settings = patch.dict("os.environ",env)
+        settings.start()
+        self.addCleanup(settings.stop)
+        for change in [dict(aplicabilidade_conferida=False),dict(catalogo_sha256="antigo"),
+                       dict(fundamento=""),dict(revisor="AUTOR"),dict(linha=99),dict(cwe="CWE-99"),
+                       dict(versao=2),dict(conferido=False),dict(cwe="")]:
+            with apply(**change):
+                self.assertFalse(json.loads(self.call("achados",body))[0]["cwe"])
+        with apply():
+            self.assertEqual(json.loads(self.call("achados",body))[0]["cwe"], "CWE-20")
+            sheet = load_workbook(io.BytesIO(self.call("achados",dict(body,formato="xlsx")))).active
+            cell = next(c for c in sheet[2] if c.value=="=1+1")
+            self.assertEqual(cell.data_type, "s")
+            path.write_text("[]")
+            with self.assertRaises(g.ReviewError):
+                self.call("relatorio")
 
     def test_autoria_permanente(self):
         self.register()

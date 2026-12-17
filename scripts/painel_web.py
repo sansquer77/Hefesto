@@ -20,7 +20,10 @@ from types import SimpleNamespace
 
 import banco_painel as banco
 import documentos as docs
+import classificacoes
+import catalogo
 import governanca as gov
+from monitor import Monitor
 from campanhas import group, status, page
 
 MAX_BODY = 32 * 1024 * 1024
@@ -55,6 +58,8 @@ def unpack(item, limit):
 
 
 def action(db_path, user, op, body, tmp):
+    if op == "catalogo":
+        return catalogo.search(body)
     if op == "manifesto":
         try:
             manifest = json.loads(unpack(body["manifesto"], 65536).decode("utf-8-sig"),
@@ -140,7 +145,10 @@ def action(db_path, user, op, body, tmp):
         with path.open("xb") as f:
             f.write(unpack(item, 4000000))
         paths.append(path)
-    rows = docs.evidence(paths, records)
+    findings = []
+    rows = docs.evidence(paths, records, findings)
+    if op == "achados":
+        return classificacoes.export(findings, body.get("formato"))
     if op == "relatorio":
         return docs.campaign_pdf(records, rows, creators[body["id"]])
     raw = unpack(body["roe"], 16777216)
@@ -153,7 +161,8 @@ def action(db_path, user, op, body, tmp):
 
 
 class Panel:
-    def __init__(self, db, users, host):
+    def __init__(self, db, users, host, monitor=None):
+        self.monitor = monitor or Monitor()
         self.db, self.users, self.host = db, users, host.removesuffix(":443")
         self.sessions, self.failures = {}, {}
         self.lock = threading.Lock()
@@ -177,6 +186,7 @@ class Panel:
             return sid
 
     def __call__(self, env, start):
+        audit_user = None
         started = time.monotonic()
         request_id = secrets.token_hex(8)
         headers = [("X-Request-ID", request_id), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
@@ -188,10 +198,10 @@ class Panel:
                 data = json.dumps(data, sort_keys=True).encode()
             duration = round((time.monotonic() - started) * 1000, 1)
             route = path if path in FILES or path in {
-                "/login", "/sair", "/listar", "/origem", "/registrar", "/manifesto",
+                "/auditor", "/auditor-pdf", "/login", "/sair", "/listar", "/origem", "/registrar", "/manifesto",
                 "/revisar", "/revogar", "/comparar", "/detalhes", "/pt", "/conferir",
-                "/painel", "/relatorio"} else "outra"
-            print(gov.MARK, json.dumps(dict(request_id=request_id, route=route, status=int(code[:3]),
+                "/painel", "/catalogo", "/achados", "/relatorio"} else "outra"
+            print(gov.MARK, json.dumps(dict(request_id=request_id, route=route, status=int(code[:3]), audit_user=audit_user,
                                            duration_ms=duration, response_bytes=len(data))), flush=True)
             headers.append(("Server-Timing", f"app;dur={duration}"))
             start(code, headers + [("Content-Type", mime), ("Content-Length", str(len(data)))])
@@ -229,9 +239,19 @@ class Panel:
                     sid = ""
                 headers.append(("Set-Cookie", f"{COOKIE}={sid}; Max-Age={1800 if sid else 0}; Secure; HttpOnly; SameSite=Strict; Path=/"))
                 return send("200 OK", {})
-            with tempfile.TemporaryDirectory() as folder:
-                output = action(self.db, user, op, body, Path(folder))
+            if op in ("auditor", "auditor-pdf"):
+                audit_user = user
+                output = self.monitor.read(body, user, export=op == "auditor-pdf")
+            else:
+                with tempfile.TemporaryDirectory() as folder:
+                    output = action(self.db, user, op, body, Path(folder))
             if isinstance(output, bytes):
+                if op == "achados":
+                    ext = body["formato"]
+                    mime = {"xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            "csv": "text/csv; charset=utf-8", "json": "application/json"}[ext]
+                    headers.append(("Content-Disposition", f'attachment; filename="hefesto-achados.{ext}"'))
+                    return send("200 OK", output, mime)
                 ext = "docx" if op == "pt" else "pdf"
                 headers.append(("Content-Disposition", f'attachment; filename="hefesto-{op}.{ext}"'))
                 return send("200 OK", output, "application/pdf" if ext == "pdf" else
@@ -285,7 +305,8 @@ def create_app():
     os.umask(0o077)
     users = load_users(Path(os.environ["HEFESTO_PANEL_USERS"]).read_text().splitlines())
     banco.verificar(Path(os.environ["HEFESTO_PANEL_DB"]))
-    return Panel(Path(os.environ["HEFESTO_PANEL_DB"]), users, address())
+    return Panel(Path(os.environ["HEFESTO_PANEL_DB"]), users, address(),
+                 Monitor(os.getenv("HEFESTO_AUDIT_DB"), os.getenv("HEFESTO_AUDIT_CHECKPOINT")))
 
 
 if __name__ == "__main__":
