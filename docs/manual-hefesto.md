@@ -102,7 +102,36 @@ Pela rede autorizada, abra `https://10.20.30.40:8443/` com o IP escolhido. Confi
 ### Reunir os documentos
 
 1. Faça uma cópia de [ROE-Modelo.md](templates/ROE-Modelo.md) em diretório restrito fora do Git. Identifique empresa, campanha, responsáveis, vigência UTC, ativos, exclusões, limites, contatos, critérios de parada e ciência do SOC.
-2. Mantenha a versão aprovada sob custódia independente. O painel guarda o hash da ROE. Ele não arquiva o arquivo original nem valida sua assinatura digital.
+2. Mantenha a versão aprovada sob custódia independente. O cadastro administrativo guarda o hash e as referências; o controlador operacional também valida a assinatura Ed25519 ao instalar o ROE na tarefa.
+
+### Assinatura offline da ROE
+
+Quando não houver HSM/KMS corporativo, gere e use as chaves em uma estação dedicada, recém-instalada e completamente offline. Desligue Wi‑Fi e Bluetooth, remova cabos de rede, impeça sincronização em nuvem e use disco criptografado. A chave privada deve permanecer em mídia criptografada, com cópia de recuperação separada, e nunca deve entrar no Hefesto, navegador, Git, e-mail, chat, container ou variável de ambiente compartilhada. Sempre que possível, duas pessoas devem aprovar o uso da chave.
+
+Na estação offline, gere o par Ed25519:
+
+```sh
+umask 077
+openssl genpkey -algorithm ED25519 -out roe-signing-key.pem
+openssl pkey -in roe-signing-key.pem -pubout -out roe-public-key.pem
+chmod 600 roe-signing-key.pem
+```
+
+Transfira para o Hefesto somente `roe-public-key.pem`, pelo painel **System settings → Signed ROE verification**. Compare o fingerprint mostrado pelo painel com o fingerprint SHA-256 DER calculado offline:
+
+```sh
+openssl pkey -pubin -in roe-public-key.pem -outform DER | shasum -a 256
+```
+
+Leve `roe.json` à estação por mídia controlada e assine-o sem segredos:
+
+```sh
+go run ./cmd/roe-sign -in roe.json -key roe-signing-key.pem \
+  -key-id auditoria-ed25519-2026 -signed-at 2026-12-17T15:00:00Z \
+  -out roe-signed.json
+```
+
+Retorne ao Hefesto somente `roe-signed.json` e instale-o na tarefa pelo controlador. O sistema verifica assinatura, hash, campanha, tarefa, janela UTC, ativos, exclusões, técnicas e limites antes das ferramentas, redirecionamentos e conexões. Para parada ou revogação imediata, use `DELETE /api/tasks/{id}/roe`. Qualquer alteração de escopo exige nova versão, novo hash e nova assinatura.
 3. Use o cadastro guiado ou importe um manifesto JSON. Não inclua segredos.
 
 ### Campos do manifesto

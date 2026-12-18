@@ -2,6 +2,20 @@
 
 **GASIC|Hefesto · Rascunho sem autorização · Confidencial após preenchimento**
 
+## Assinatura digital e carregamento
+
+Para autorizar uma campanha, converta esta ROE em um JSON canônico sem segredos e assine-o com Ed25519 usando o procedimento descrito abaixo. Gere o par de chaves em uma estação offline dedicada ou HSM/KMS com controle de dois responsáveis; a chave privada nunca deve entrar no Hefesto, navegador, e-mail, chat, Git, container ou variável de ambiente compartilhada. Carregue somente a chave pública PKIX no painel **System settings → Signed ROE verification** e confirme o fingerprint SHA-256 DER com a autoridade de assinatura.
+
+Exemplo de assinatura no ambiente offline:
+
+```sh
+go run ./cmd/roe-sign -in roe.json -key roe-signing-key.pem \
+  -key-id auditoria-ed25519-2026-01 -signed-at 2026-12-17T15:00:00Z \
+  -out roe-signed.json
+```
+
+Depois, o controlador instala o arquivo assinado na tarefa. O Hefesto verifica hash, assinatura, campanha, tarefa, janela UTC, ativos, exclusões, técnicas e limites antes das ferramentas, redirecionamentos e conexões. Para parada ou revogação imediata, use `DELETE /api/tasks/{id}/roe`; qualquer alteração de escopo exige nova versão e nova assinatura.
+
 Preencher todos os campos ou justificar itens inaplicáveis. Manter documentos preenchidos fora do Git. Não incluir segredos.
 
 ## Identificação e mandato

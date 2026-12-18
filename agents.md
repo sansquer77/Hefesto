@@ -10,6 +10,35 @@ Preservar a rastreabilidade pelo histórico da sessão e pelo diff do Git. Infor
 
 A permissão local exclui iniciar a plataforma em modo operacional, executar agentes contra ativos reais, acessar credenciais ou dados de campanha, contatar serviços externos ou publicar artefatos. Usar simuladores locais isolados. Antes de rodar testes, verificar se podem acessar serviços reais ou modificar bancos compartilhados. Se não for possível garantir o isolamento, interromper a etapa afetada e continuar apenas o trabalho local seguro.
 
+## Assinatura offline de ROE
+
+Sem HSM/KMS corporativo, gerar e usar o par de chaves em uma estação dedicada, recém-instalada e completamente offline: desligar Wi‑Fi e Bluetooth, remover cabos de rede e impedir sincronização em nuvem. Usar disco criptografado e, preferencialmente, duas pessoas para aprovar o uso da chave. A chave privada deve permanecer em mídia criptografada, com cópia de recuperação separada, e nunca pode entrar no Hefesto, navegador, Git, e-mail, chat, container ou variável de ambiente compartilhada.
+
+Na estação offline:
+
+```sh
+umask 077
+openssl genpkey -algorithm ED25519 -out roe-signing-key.pem
+openssl pkey -in roe-signing-key.pem -pubout -out roe-public-key.pem
+chmod 600 roe-signing-key.pem
+```
+
+Transferir para o Hefesto somente `roe-public-key.pem`, pelo canal administrativo autenticado do painel **System settings → Signed ROE verification**. Conferir o fingerprint exibido com:
+
+```sh
+openssl pkey -pubin -in roe-public-key.pem -outform DER | shasum -a 256
+```
+
+Levar o JSON da ROE à estação offline por mídia controlada e assinar sem incluir segredos:
+
+```sh
+go run ./cmd/roe-sign -in roe.json -key roe-signing-key.pem \
+  -key-id auditoria-ed25519-2026 -signed-at 2026-12-17T15:00:00Z \
+  -out roe-signed.json
+```
+
+Retornar ao Hefesto somente `roe-signed.json`. Qualquer alteração de escopo, técnica, limite, ativo ou janela exige nova versão, novo hash e nova assinatura. A chave privada não deve ser apagada de forma insegura nem permanecer na estação após o procedimento.
+
 ## Identidade visual
 
 Toda alteração de interface, painel administrativo, logo ou material visual segue [design.md](design.md). Use tokens e componentes existentes e não introduza cores, fontes ou formas fora desse documento. Alterações no tema padrão, no logo ou na fonte padrão exigem atualizar o `design.md` na mesma mudança.
