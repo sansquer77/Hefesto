@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/artex/db"
 )
 
 // Human CRUD endpoints for the overview "Goal Management" card. They write the same goal nodes

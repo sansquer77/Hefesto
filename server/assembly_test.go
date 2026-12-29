@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Autumn-27/hefesto/agent"
-	"github.com/Autumn-27/hefesto/db"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/db"
 )
 
 // hasSkillTool reports whether the packed tool set contains the Skill meta-tool.
@@ -49,7 +49,7 @@ func TestAssembleVisibleSkill(t *testing.T) {
 	}
 
 	wireAgentAugment(pg, skillDir, nil)
-	t.Cleanup(func() { agent.SetToolAugment(nil) })
+	t.Cleanup(func() { agent.ToolAugment = nil })
 
 	ag, _ := pg.GetAgentByKey("planner")
 	if ag == nil {
@@ -65,7 +65,7 @@ func TestAssembleVisibleSkill(t *testing.T) {
 	t.Cleanup(func() { _ = pg.SetAgentSkillVisibility(ag.ID, orig) })
 
 	// before: skill not visible → no Skill meta-tool
-	extra, _, cleanup := agent.ToolAugment()(context.Background(), "planner")
+	extra, _, cleanup := agent.ToolAugment(context.Background(), "planner")
 	cleanup()
 	if hasSkillTool(extra) {
 		t.Fatalf("expected no Skill meta-tool before the skill is made visible")
@@ -78,7 +78,7 @@ func TestAssembleVisibleSkill(t *testing.T) {
 	t.Cleanup(func() { _ = pg.ToggleSkillVisibility(ag.ID, skillName, false) })
 
 	// after: the Skill meta-tool is packed in
-	extra, _, cleanup = agent.ToolAugment()(context.Background(), "planner")
+	extra, _, cleanup = agent.ToolAugment(context.Background(), "planner")
 	defer cleanup()
 	if !hasSkillTool(extra) {
 		t.Fatalf("expected the Skill meta-tool after making the skill visible")
@@ -89,30 +89,5 @@ func TestAssembleVisibleSkill(t *testing.T) {
 	defer c2()
 	if !hasSkillTool(combined) {
 		t.Fatalf("AugmentTools should surface the Skill meta-tool")
-	}
-}
-
-func TestAuditorAugmentIsLeastPrivilege(t *testing.T) {
-	hostToolsCalled := false
-	wireAgentAugment(nil, "", func() ([]actool.CoreTool, map[string][]string) {
-		hostToolsCalled = true
-		return nil, nil
-	})
-	t.Cleanup(func() { agent.SetToolAugment(nil) })
-
-	extra, _, cleanup := agent.ToolAugment()(context.Background(), agent.AuditorAgentKey)
-	defer cleanup()
-	if len(extra) != 2 {
-		t.Fatalf("Auditor tools = %d, want only inventory and report persistence", len(extra))
-	}
-	names := map[string]bool{}
-	for _, tool := range extra {
-		names[tool.Name()] = true
-	}
-	if hostToolsCalled {
-		t.Fatal("Auditor initialized generic host tools")
-	}
-	if !names["list_environment_findings"] || !names["save_environment_kill_chain_report"] {
-		t.Fatalf("unexpected Auditor tools: %v", names)
 	}
 }

@@ -3,9 +3,8 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
-	"sync"
 
-	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/artex/db"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -14,29 +13,10 @@ const findingIDGuidance = "\n\n**Finding ID conventions**: finding_id is the sta
 // The server supplies the persisted setting. A missing setting/host is off.
 // Consulted at assembly and again on writes so an already-running session
 // cannot keep binding after the user switches the feature off.
-// Guarded by a lock for the same reason as the tool hooks.
-var (
-	findingTrafficBindingMu   sync.RWMutex
-	findingTrafficBindingHook func() bool
-)
-
-// SetFindingTrafficBindingEnabled installs (or, with nil, removes) the hook.
-func SetFindingTrafficBindingEnabled(f func() bool) {
-	findingTrafficBindingMu.Lock()
-	findingTrafficBindingHook = f
-	findingTrafficBindingMu.Unlock()
-}
-
-// FindingTrafficBindingEnabled returns the current hook, or nil when none is set.
-func FindingTrafficBindingEnabled() func() bool {
-	findingTrafficBindingMu.RLock()
-	defer findingTrafficBindingMu.RUnlock()
-	return findingTrafficBindingHook
-}
+var FindingTrafficBindingEnabled func() bool
 
 func findingTrafficBindingEnabled() bool {
-	f := FindingTrafficBindingEnabled()
-	return f != nil && f()
+	return FindingTrafficBindingEnabled != nil && FindingTrafficBindingEnabled()
 }
 
 // Applied after ToolResolve: user descriptions and prompts remain intact, while

@@ -1,7 +1,6 @@
 package db
 
 import (
-	"fmt"
 	"testing"
 	"time"
 )
@@ -15,8 +14,7 @@ func TestProfileRetryRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Skipf("postgres unavailable (%v) — skipping", err)
 	}
-	// Registered FIRST so it runs LAST, after the row cleanup below.
-	t.Cleanup(func() { d.Close() })
+	defer d.Close()
 
 	want := RetryOverride{
 		Connect: RetryRule{Attempts: 5, IntervalMS: 2000},
@@ -24,12 +22,12 @@ func TestProfileRetryRoundTrip(t *testing.T) {
 		Stream:  RetryRule{IntervalMS: 250},
 	}
 	id, err := d.SaveProfile(&LLMProfile{
-		Name: fmt.Sprintf("t-retry-roundtrip-%d", time.Now().UnixNano()), Format: "openai", Model: "m", APIKey: "k", Retry: want,
+		Name: "t-retry-roundtrip", Format: "openai", Model: "m", APIKey: "k", Retry: want,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { deleteTestProfile(t, d, id) })
+	t.Cleanup(func() { d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, id) })
 
 	got, err := d.ProfileByID(id)
 	if err != nil || got == nil {
@@ -73,17 +71,16 @@ func TestProfileRetryClampedOnSave(t *testing.T) {
 	if err != nil {
 		t.Skipf("postgres unavailable (%v) — skipping", err)
 	}
-	// Registered FIRST so it runs LAST, after the row cleanup below.
-	t.Cleanup(func() { d.Close() })
+	defer d.Close()
 
 	id, err := d.SaveProfile(&LLMProfile{
-		Name: fmt.Sprintf("t-retry-clamp-%d", time.Now().UnixNano()), Format: "openai", Model: "m", APIKey: "k",
+		Name: "t-retry-clamp", Format: "openai", Model: "m", APIKey: "k",
 		Retry: RetryOverride{Connect: RetryRule{Attempts: -99, IntervalMS: -5}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { deleteTestProfile(t, d, id) })
+	t.Cleanup(func() { d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, id) })
 	got, err := d.ProfileByID(id)
 	if err != nil || got == nil {
 		t.Fatalf("ProfileByID: %v", err)
@@ -100,22 +97,17 @@ func TestLLMRetryPolicyRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Skipf("postgres unavailable (%v) — skipping", err)
 	}
-	// Registered FIRST so it runs LAST, after the restore below.
-	t.Cleanup(func() { d.Close() })
+	defer d.Close()
 
 	before, hadBefore, err := d.GetSetting(settingLLMRetryPolicy)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		var err error
 		if hadBefore {
-			err = d.SetSetting(settingLLMRetryPolicy, before)
+			d.SetSetting(settingLLMRetryPolicy, before)
 		} else {
-			_, err = d.Exec(`DELETE FROM settings WHERE key=$1`, settingLLMRetryPolicy)
-		}
-		if err != nil {
-			t.Errorf("restore %s: %v", settingLLMRetryPolicy, err)
+			d.Exec(`DELETE FROM settings WHERE key=$1`, settingLLMRetryPolicy)
 		}
 	})
 

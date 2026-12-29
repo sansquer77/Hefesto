@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"net"
+	"net/smtp"
 	"strings"
 	"sync"
 	"testing"
@@ -146,7 +147,7 @@ func emailCfg(t *testing.T, f *fakeSMTP, extra map[string]any) map[string]any {
 	cfg := map[string]any{
 		"host": host,
 		"port": float64(port),
-		"from": "hefesto@example.com",
+		"from": "artex@example.com",
 		"to":   []any{"a@example.com", "b@example.com"},
 	}
 	for k, v := range extra {
@@ -158,13 +159,13 @@ func emailCfg(t *testing.T, f *fakeSMTP, extra map[string]any) map[string]any {
 func TestEmailSendDeliversFullMessage(t *testing.T) {
 	f := newFakeSMTP(t)
 	f.advertiseAuth = true
-	cfg := emailCfg(t, f, map[string]any{"username": "hefesto", "password": "pw"})
+	cfg := emailCfg(t, f, map[string]any{"username": "artex", "password": "pw"})
 
-	if _, err := (emailChannel{}).Send(context.Background(), cfg, singleMsg()); err != nil {
+	if err := (emailChannel{}).Send(context.Background(), cfg, singleMsg()); err != nil {
 		t.Fatalf("delivery failed: %v", err)
 	}
 	// The envelope stages must all happen: sender, both recipients, DATA.
-	for _, want := range []string{"MAIL FROM:<hefesto@example.com>", "RCPT TO:<a@example.com>", "RCPT TO:<b@example.com>", "DATA", "AUTH", "QUIT"} {
+	for _, want := range []string{"MAIL FROM:<artex@example.com>", "RCPT TO:<a@example.com>", "RCPT TO:<b@example.com>", "DATA", "AUTH", "QUIT"} {
 		if !f.sawCommand(want) {
 			t.Errorf("SMTP session missing %q, actual commands: %v", want, f.commands)
 		}
@@ -192,7 +193,7 @@ func TestEmailSendWithoutAuth(t *testing.T) {
 	// because of it.
 	f := newFakeSMTP(t)
 	cfg := emailCfg(t, f, nil)
-	if _, err := (emailChannel{}).Send(context.Background(), cfg, singleMsg()); err != nil {
+	if err := (emailChannel{}).Send(context.Background(), cfg, singleMsg()); err != nil {
 		t.Fatalf("delivery failed: %v", err)
 	}
 	if f.sawCommand("AUTH") {
@@ -220,7 +221,7 @@ func TestEmailSendClassifiesSMTPReplies(t *testing.T) {
 			f := newFakeSMTP(t)
 			f.rcptReply = tc.rcptReply
 			f.mailReply = tc.mailReply
-			_, err := (emailChannel{}).Send(context.Background(), emailCfg(t, f, nil), singleMsg())
+			err := (emailChannel{}).Send(context.Background(), emailCfg(t, f, nil), singleMsg())
 			if err == nil {
 				t.Fatal("should error")
 			}
@@ -236,30 +237,13 @@ func TestEmailSendClassifiesSMTPReplies(t *testing.T) {
 	}
 }
 
-func TestEmailSendRefusesPlaintextCredentials(t *testing.T) {
-	// net/smtp's PlainAuth refuses to send credentials over an unencrypted
-	// connection (unless the target is localhost). That is **correct** security
-	// behavior and must not be bypassed; but the error must guide the user to a
-	// fix. A non-localhost hostname triggers it here.
-	f := newFakeSMTP(t)
-	f.advertiseAuth = true
-	_, port := f.hostPort(t)
-	cfg := map[string]any{
-		"host":     "smtp.example.com", // non-localhost
-		"port":     float64(port),
-		"from":     "a@example.com",
-		"to":       []any{"b@example.com"},
-		"username": "hefesto",
-		"password": "pw",
-	}
-	_, err := (emailChannel{}).Send(context.Background(), cfg, singleMsg())
-	if err == nil {
-		t.Skip("local DNS resolved to a local server, skipping (does not affect other cases)")
-	}
-	// Either failing to connect or being refused to send credentials passes this
-	// assertion; the key is the password must **never** be sent silently.
-	if !IsPermanent(err) && !strings.Contains(err.Error(), "connect") {
-		t.Logf("error: %v (failing to connect under non-localhost is expected)", err)
+func TestSMTPPlainAuthRefusesUnencryptedCredentials(t *testing.T) {
+	// Exercise the standard-library auth guard directly. This avoids resolving
+	// or connecting to a non-local SMTP hostname in a unit test.
+	auth := smtp.PlainAuth("", "artex", "pw", "smtp.example.com")
+	_, _, err := auth.Start(&smtp.ServerInfo{Name: "smtp.example.com", TLS: false})
+	if err == nil || !strings.Contains(err.Error(), "unencrypted connection") {
+		t.Fatalf("PlainAuth should refuse credentials without TLS, got %v", err)
 	}
 }
 

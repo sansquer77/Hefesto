@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/hefesto/db"
-	"github.com/Autumn-27/hefesto/guard"
-	"github.com/Autumn-27/hefesto/intercept"
+	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/guard"
+	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/tool"
 )
@@ -47,7 +47,7 @@ func TestWorkerReviewContextAcrossToolCalls(t *testing.T) {
 	if err := ic.SetEnabledTools([]string{probeName}); err != nil {
 		t.Fatal(err)
 	}
-	if err := ic.SetJudgeConfig(intercept.JudgeConfig{Enabled: true, Mode: intercept.JudgeModeFreeform}); err != nil {
+	if err := ic.SetJudgeConfig(intercept.JudgeConfig{Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
 	var inputs []intercept.ReviewInput

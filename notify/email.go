@@ -60,9 +60,9 @@ func (emailChannel) Validate(cfg map[string]any) error {
 	return nil
 }
 
-func (c emailChannel) Send(ctx context.Context, cfg map[string]any, m Message) (int, error) {
+func (c emailChannel) Send(ctx context.Context, cfg map[string]any, m Message) error {
 	if err := c.Validate(cfg); err != nil {
-		return 0, Permanent(err)
+		return Permanent(err)
 	}
 	host := cfgString(cfg, "host")
 	port := cfgInt(cfg, "port")
@@ -74,13 +74,13 @@ func (c emailChannel) Send(ctx context.Context, cfg map[string]any, m Message) (
 
 	msg, err := buildEmailMessage(from, to, m)
 	if err != nil {
-		return 0, Permanent(err)
+		return Permanent(err)
 	}
 
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	client, err := emailDial(ctx, addr, host, implicitTLS)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer client.Close()
 
@@ -89,7 +89,7 @@ func (c emailChannel) Send(ctx context.Context, cfg map[string]any, m Message) (
 	if !implicitTLS {
 		if ok, _ := client.Extension("STARTTLS"); ok {
 			if err := client.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}); err != nil {
-				return 0, fmt.Errorf("STARTTLS failed: %w", err)
+				return fmt.Errorf("STARTTLS failed: %w", err)
 			}
 		}
 	}
@@ -101,35 +101,34 @@ func (c emailChannel) Send(ctx context.Context, cfg map[string]any, m Message) (
 			// be spelled out — otherwise the user just sees "unencrypted
 			// connection" with no idea what to do.
 			if strings.Contains(err.Error(), "unencrypted connection") {
-				return 0, Permanent(fmt.Errorf("refusing to send credentials: the connection is not encrypted. Enable TLS, or use port 465 (implicit TLS), or tick the \"Enable TLS\" checkbox (%w)", err))
+				return Permanent(fmt.Errorf("refusing to send credentials: the connection is not encrypted. Enable TLS, or use port 465 (implicit TLS), or tick the \"Enable TLS\" checkbox (%w)", err))
 			}
-			return 0, Permanent(fmt.Errorf("SMTP authentication failed: %w", err))
+			return Permanent(fmt.Errorf("SMTP authentication failed: %w", err))
 		}
 	}
 	if err := client.Mail(from); err != nil {
-		return 0, smtpStageError(fmt.Sprintf("sender %s rejected", from), err)
+		return smtpStageError(fmt.Sprintf("sender %s rejected", from), err)
 	}
 	for _, rcpt := range to {
 		if err := client.Rcpt(rcpt); err != nil {
-			return 0, smtpStageError(fmt.Sprintf("recipient %s rejected", rcpt), err)
+			return smtpStageError(fmt.Sprintf("recipient %s rejected", rcpt), err)
 		}
 	}
 	w, err := client.Data()
 	if err != nil {
-		return 0, fmt.Errorf("SMTP DATA failed: %w", err)
+		return fmt.Errorf("SMTP DATA failed: %w", err)
 	}
 	if _, err := w.Write([]byte(msg)); err != nil {
-		return 0, fmt.Errorf("failed to write the email body: %w", err)
+		return fmt.Errorf("failed to write the email body: %w", err)
 	}
 	if err := w.Close(); err != nil {
-		return 0, fmt.Errorf("failed to submit the email: %w", err)
+		return fmt.Errorf("failed to submit the email: %w", err)
 	}
 	// A Quit failure does not change the fact that "the server has accepted the
 	// email", so its error is ignored.
 	_ = client.Quit()
-	// Email has no length truncation (the full HTML body is sent); the whole
-	// batch counts as delivered.
-	return len(m.Items), nil
+	// Email has no length truncation; the full batch is sent in one SMTP message.
+	return nil
 }
 
 // emailDial establishes the SMTP connection.
@@ -142,7 +141,7 @@ func (c emailChannel) Send(ctx context.Context, cfg map[string]any, m Message) (
 // because net/smtp's Client hides the underlying connection in unexported
 // fields that callers cannot reach; once handed over, the preset deadline is
 // the only fallback. This also covers blocking during the handshake.
-// Control hooks blockInternalDial, sharing the notification egress guard.
+// The dialer uses blockInternalDial as its final destination guard.
 // Without it SMTP would be the gap in the whole SSRF defense: host set to
 // 169.254.169.254 or 127.0.0.1 would connect directly, and when the
 // smtp.NewClient handshake fails it wraps the peer's reply line into the error,

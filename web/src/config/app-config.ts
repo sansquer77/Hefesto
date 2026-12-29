@@ -3,11 +3,11 @@ import packageJson from "../../package.json";
 const currentYear = new Date().getFullYear();
 
 export const APP_CONFIG = {
-  name: "HEFESTO",
+  name: "ARTEX",
   version: packageJson.version,
-  copyright: `© ${currentYear}, HEFESTO.`,
+  copyright: `© ${currentYear}, ARTEX.`,
   meta: {
-    title: "HEFESTO — Autonomous Penetration Testing Console",
+    title: "ARTEX — Autonomous Penetration Testing Console",
     description: "Console for the LLM-driven autonomous penetration testing system",
   },
 };

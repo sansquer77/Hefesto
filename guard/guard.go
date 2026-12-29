@@ -18,8 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/hefesto/intercept"
-	"github.com/Autumn-27/hefesto/roe"
+	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/norma/hook"
 )
 
@@ -41,8 +40,6 @@ type Guard struct {
 	interceptor *intercept.Interceptor // optional; nil disables user-configured rules
 	targetOnly  bool                   // planner / main agent: built-in deny rules and target gate only, no user rules, no judge, no audit ring
 	gate        targetGate             // the target gate; nil without an interceptor
-	roeMu       sync.Mutex
-	roeLeases   map[string][]*roe.Lease
 }
 
 // New creates a Guard without user-configured intercept rules (used for pentest
@@ -58,14 +55,14 @@ func NewWithInterceptor(ic *intercept.Interceptor) *Guard { return newGuard(ic) 
 // calls that pass are not written to the audit ring (which keeps the worker
 // history of the task's main Guard).
 func NewTargetOnly(ic *intercept.Interceptor) *Guard {
-	g := &Guard{attrib: map[string]int{}, interceptor: ic, targetOnly: true, roeLeases: map[string][]*roe.Lease{}}
+	g := &Guard{attrib: map[string]int{}, interceptor: ic, targetOnly: true}
 	g.setGate(ic)
-	g.reg = hook.NewRegistry().On(hook.PreToolUse, g.preToolUse).On(hook.PostToolUse, g.postToolUse)
+	g.reg = hook.NewRegistry().On(hook.PreToolUse, g.preToolUse)
 	return g
 }
 
 func newGuard(ic *intercept.Interceptor) *Guard {
-	g := &Guard{attrib: map[string]int{}, interceptor: ic, roeLeases: map[string][]*roe.Lease{}}
+	g := &Guard{attrib: map[string]int{}, interceptor: ic}
 	g.setGate(ic)
 	g.reg = hook.NewRegistry().
 		On(hook.PreToolUse, g.preToolUse).
@@ -85,96 +82,31 @@ func (g *Guard) setGate(ic *intercept.Interceptor) {
 func (g *Guard) Hooks() *hook.Registry { return g.reg }
 
 func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
-	var result hook.Result
 	if g.targetOnly {
 		// Not recorded: the audit ring is for the gated worker and chat calls.
-		result = g.applyIntercept(ctx, ev)
-	} else {
-		// Extract the shell-command surface for the audit log: Bash + the interactive-shell
-		// tools (shell_open's command, shell_send's text). Destructive/exfil gating is no
-		// longer hard-coded here — it now lives in the DB intercept rules, evaluated by
-		// applyIntercept below. Other tools record an empty command.
-		var cmd string
-		switch ev.ToolName {
-		case "Bash", "shell_open":
-			var in struct {
-				Command string `json:"command"`
-			}
-			_ = json.Unmarshal(ev.Input, &in)
-			cmd = in.Command
-		case "shell_send":
-			var in struct {
-				Text string `json:"text"`
-			}
-			_ = json.Unmarshal(ev.Input, &in)
-			cmd = in.Text
-		}
-		g.record(ev.ToolName, "allow", "", cmd)
-		result = g.applyIntercept(ctx, ev)
+		return g.applyIntercept(ctx, ev)
 	}
-	if result.Decision == "block" {
-		return result
-	}
-	return g.enforceROE(ctx, ev)
-}
-
-func (g *Guard) enforceROE(ctx context.Context, ev hook.Event) hook.Result {
-	scope, ok := intercept.TargetScopeFromContext(ctx)
-	if !ok || scope.ROE == nil {
-		return hook.Result{}
-	}
-	targets := intercept.ExtractTargets(ev.ToolName, ev.Input)
-	if len(targets) > 0 && (scope.Enabled == nil || !scope.Enabled()) {
-		return g.block(ev.ToolName, systemBlockMessage("signed ROE actions require the target gate to be enabled"), "")
-	}
-	action := roe.Action{CampaignID: scope.CampaignID, TaskID: scope.TaskID, Technique: ev.ToolName, Environment: scope.Environment}
+	// Extract the shell-command surface for the audit log: Bash + the interactive-shell
+	// tools (shell_open's command, shell_send's text). Destructive/exfil gating is no
+	// longer hard-coded here — it now lives in the DB intercept rules, evaluated by
+	// applyIntercept below. Other tools record an empty command.
+	var cmd string
 	switch ev.ToolName {
-	case "Bash", "shell_open", "shell_send", "Monitor":
-		action.Processes = 1
-	case "Write", "Edit", "MultiEdit":
-		action.Files = 1
-	}
-	if len(targets) > 0 {
-		action.Target = targets[0].String()
-	}
-	lease, err := scope.ROE.Begin(action)
-	if err != nil {
-		return g.block(ev.ToolName, systemBlockMessage("signed ROE rejected this action: "+err.Error()), "")
-	}
-	if len(targets) > 1 {
-		for _, target := range targets[1:] {
-			action.Target = target.String()
-			if err := scope.ROE.Authorize(action); err != nil {
-				lease.Release()
-				return g.block(ev.ToolName, systemBlockMessage("signed ROE rejected target "+target.String()+": "+err.Error()), "")
-			}
+	case "Bash", "shell_open":
+		var in struct {
+			Command string `json:"command"`
 		}
+		_ = json.Unmarshal(ev.Input, &in)
+		cmd = in.Command
+	case "shell_send":
+		var in struct {
+			Text string `json:"text"`
+		}
+		_ = json.Unmarshal(ev.Input, &in)
+		cmd = in.Text
 	}
-	g.roeMu.Lock()
-	key := roeLeaseKey(ev.ToolName, ev.Input)
-	g.roeLeases[key] = append(g.roeLeases[key], lease)
-	g.roeMu.Unlock()
-	return hook.Result{}
-}
-
-func roeLeaseKey(tool string, input []byte) string { return tool + "\x00" + string(input) }
-
-func (g *Guard) releaseROE(tool string, input []byte) {
-	g.roeMu.Lock()
-	key := roeLeaseKey(tool, input)
-	leases := g.roeLeases[key]
-	if len(leases) == 0 {
-		g.roeMu.Unlock()
-		return
-	}
-	lease := leases[len(leases)-1]
-	if len(leases) == 1 {
-		delete(g.roeLeases, key)
-	} else {
-		g.roeLeases[key] = leases[:len(leases)-1]
-	}
-	g.roeMu.Unlock()
-	lease.Release()
+	g.record(ev.ToolName, "allow", "", cmd)
+	return g.applyIntercept(ctx, ev)
 }
 
 // targetGate is the approval gate for asset targets, as the guard uses it.
@@ -328,10 +260,10 @@ func TargetBlockMessage(res intercept.TargetResult) string {
 		}
 		reason = "target " + target + ": " + reason
 	}
-	return "[HEFESTO platform control, not target defense] " + res.Code + ": " + reason + ". " + targetGuidance[res.Code]
+	return "[ARTEX platform control, not target defense] " + res.Code + ": " + reason + ". " + targetGuidance[res.Code]
 }
 
-// systemBlockMessage frames an intercept block as an HEFESTO platform-governance
+// systemBlockMessage frames an intercept block as an ARTEX platform-governance
 // decision so the agent does not mistake it for a target-side defense.
 //
 // The bare reasons ("this tool is forbidden" / "user rejected") read exactly like a WAF/403 on
@@ -344,7 +276,7 @@ func TargetBlockMessage(res intercept.TargetResult) string {
 // Audit/history rows keep the raw reason (see Interceptor.Log); only the
 // model-facing tool_result carries this framing.
 func systemBlockMessage(reason string) string {
-	return "[HEFESTO platform control, not target defense] This call was intercepted by the platform. " +
+	return "[ARTEX platform control, not target defense] This call was intercepted by the platform. " +
 		"Reason: " + capBlockReason(reason) + ". This operation is forbidden."
 }
 
@@ -374,10 +306,6 @@ var reBlocked = regexp.MustCompile(`(?i)\b(403|forbidden|waf|blocked|rate.?limit
 // results into blocked / error / ok so the planner can change strategy instead
 // of giving up at a WAF.
 func (g *Guard) postToolUse(_ context.Context, ev hook.Event) hook.Result {
-	g.releaseROE(ev.ToolName, ev.Input)
-	if g.targetOnly {
-		return hook.Result{}
-	}
 	if ev.ToolName != "Bash" {
 		return hook.Result{}
 	}

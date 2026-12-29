@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/hefesto/db"
-	"github.com/Autumn-27/hefesto/evidence"
+	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/evidence"
 )
 
 type failingFindingRecorder struct{}
@@ -51,9 +51,9 @@ func TestReportFindingOptionalTrafficWithoutCapture(t *testing.T) {
 }
 
 func TestReportFindingAtomicContract(t *testing.T) {
-	old := FindingTrafficBindingEnabled()
-	SetFindingTrafficBindingEnabled(func() bool { return true })
-	t.Cleanup(func() { SetFindingTrafficBindingEnabled(old) })
+	old := FindingTrafficBindingEnabled
+	FindingTrafficBindingEnabled = func() bool { return true }
+	t.Cleanup(func() { FindingTrafficBindingEnabled = old })
 	d := testDB(t)
 	defer d.Close()
 	task, err := d.CreateTask("report contract", "fixture", nil, 0, 0)

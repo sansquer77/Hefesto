@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/hefesto/notify"
+	"github.com/Autumn-27/artex/notify"
 )
 
-// This file is the channel configuration and event layer for IM delivery. Claiming
+// This file is the channel configuration and event layer for email delivery. Claiming
 // delivery jobs and their state transitions live in db/notification_delivery.go.
 //
 // Two invariants — preserve them when changing this file:
@@ -88,11 +88,6 @@ func scanNotificationChannel(sc interface{ Scan(...any) error }) (*NotificationC
 	if err := sc.Scan(&c.ID, &c.Name, &c.Kind, &enabled, &c.Config, &c.Mode, &c.Filter, &c.RatePerMin, &c.CreatedAt, &c.UpdatedAt); err != nil {
 		return nil, err
 	}
-	cfg, err := openSecret(colNotifConfig, string(c.Config))
-	if err != nil {
-		return nil, err
-	}
-	c.Config = json.RawMessage(cfg)
 	c.Enabled = &enabled
 	return &c, nil
 }
@@ -101,7 +96,7 @@ func scanNotificationChannel(sc interface{ Scan(...any) error }) (*NotificationC
 // then by id. Sorting in SQL keeps the UI and the dispatcher on the same stable order.
 func (d *DB) ListNotificationChannels(ctx context.Context) ([]*NotificationChannel, error) {
 	rows, err := d.QueryContext(ctx, `SELECT `+notificationChannelCols+` FROM notification_channels
-WHERE kind=$1 ORDER BY enabled DESC, id`, notify.KindEmail)
+ORDER BY enabled DESC, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -134,8 +129,8 @@ func (d *DB) NotificationChannelByID(ctx context.Context, id int64) (*Notificati
 // echoing back config fields it never displayed — echoing them back is exactly
 // how "a masked value overwrote the real secret" accidents happen.
 func (d *DB) SaveNotificationChannel(ctx context.Context, c *NotificationChannel) (int64, error) {
-	if c.Kind != notify.KindEmail {
-		return 0, fmt.Errorf("unsupported notification channel %q; only email is available", c.Kind)
+	if !notify.ValidKind(c.Kind) {
+		return 0, fmt.Errorf("unsupported notification channel type %q", c.Kind)
 	}
 	if c.Mode == "" {
 		c.Mode = NotifyModeRealtime
@@ -143,8 +138,10 @@ func (d *DB) SaveNotificationChannel(ctx context.Context, c *NotificationChannel
 	// Deliberately **no** special-casing of 0 here: 0 is a valid configuration meaning "no rate limit".
 	//
 	// This used to be `if c.RatePerMin <= 0 { c.RatePerMin = default }`, meant as "give a
-	// safe default when unspecified", but that also swallowed "explicitly set to 0". The docs,
-	// UI and takeTokens all interpret 0 as unlimited, so this layer stores it as-is.
+	// safe default when unspecified", but that also swallowed "explicitly set to 0" — the docs,
+	// the UI hint, and takeTokens all interpret 0 as unlimited, while this layer alone silently
+	// changed it to an implicit default. Operators thought they had lifted the
+	// limit while actually being capped with no hint at all.
 	//
 	// Only the caller knows the difference between "unspecified" and "explicit 0" (field absent
 	// vs explicitly 0 in the request body), so the default is filled by the server layer when
@@ -158,23 +155,19 @@ func (d *DB) SaveNotificationChannel(ctx context.Context, c *NotificationChannel
 	if c.Filter == nil {
 		c.Filter = json.RawMessage(`{}`)
 	}
-	cfg, err := sealSecret(colNotifConfig, string(c.Config))
-	if err != nil {
-		return 0, err
-	}
 	enabled := c.IsEnabled()
 
 	if c.ID == 0 {
 		var id int64
 		err := d.QueryRowContext(ctx, `INSERT INTO notification_channels(name,kind,enabled,config,mode,filter,rate_per_min)
 VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-			c.Name, c.Kind, enabled, string(cfg), c.Mode, string(c.Filter), c.RatePerMin).Scan(&id)
+			c.Name, c.Kind, enabled, string(c.Config), c.Mode, string(c.Filter), c.RatePerMin).Scan(&id)
 		return id, err
 	}
 	res, err := d.ExecContext(ctx, `UPDATE notification_channels
 SET name=$2, kind=$3, enabled=$4, config=$5, mode=$6, filter=$7, rate_per_min=$8
 WHERE id=$1`,
-		c.ID, c.Name, c.Kind, enabled, string(cfg), c.Mode, string(c.Filter), c.RatePerMin)
+		c.ID, c.Name, c.Kind, enabled, string(c.Config), c.Mode, string(c.Filter), c.RatePerMin)
 	if err != nil {
 		return 0, err
 	}
@@ -270,7 +263,7 @@ func RecordNotificationEventTx(ctx context.Context, tx *sql.Tx, kind string, fin
 }
 
 // AddNotificationEvent is the standalone-transaction version of InsertNotificationEventTx,
-// for call sites not already inside a transaction (e.g. a channel's "send test message",
+// for call sites not already inside a transaction (e.g. an email "send test message",
 // which has no real finding).
 func (d *DB) AddNotificationEvent(ctx context.Context, kind string, findingID int64, snap notify.Snapshot) (int64, error) {
 	raw, err := json.Marshal(snap)
@@ -284,17 +277,16 @@ func (d *DB) AddNotificationEvent(ctx context.Context, kind string, findingID in
 }
 
 // FanOutPendingEvents expands not-yet-dispatched finding events into delivery jobs
-// for the currently enabled channels, returning the number of events processed and
-// deliveries created in this round.
+// for currently enabled email channels, returning the number of events processed
+// and deliveries created in this round.
 //
 // The whole round runs in one transaction: events are claimed with FOR UPDATE SKIP
 // LOCKED, so concurrent processes each claim distinct rows (the archive queue claim
 // uses the same technique; see completeNextArchiveJob in db/task_archives.go).
 //
-// Filter matching is deliberately done on the Go side rather than in SQL: a channel's
-// filter is a JSONB of optional fields, expressing six combination matches in SQL would
-// be unmaintainable, and the channel count is "a handful configured by hand", so loading
-// them all and comparing in memory is both faster and easier to test.
+// Filter matching is deliberately done on the Go side rather than in SQL: each
+// email channel's filter is a JSONB of optional fields, and loading the small
+// configured set is easier to test and maintain.
 //
 // Events that hit no channel are still marked fanned_out — otherwise they would stay in
 // the undispatched set forever, rescanned on every tick.
@@ -387,9 +379,9 @@ WHERE NOT fanned_out ORDER BY id FOR UPDATE SKIP LOCKED LIMIT $1`, limit)
 	return len(events), len(toInsert), tx.Commit()
 }
 
-// listEnabledNotificationChannelsTx fetches enabled channels inside a transaction.
-// There are very few, so no pagination and no cache — a cache would introduce the
-// extra timing question of "when does a config change take effect".
+// listEnabledNotificationChannelsTx fetches enabled, currently supported channels
+// inside a transaction. Legacy kinds remain stored for explicit cleanup, but
+// must not generate new delivery jobs.
 func listEnabledNotificationChannelsTx(ctx context.Context, tx *sql.Tx) ([]*NotificationChannel, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, name, kind, config, mode, filter, rate_per_min
 FROM notification_channels WHERE enabled AND kind=$1 ORDER BY id`, notify.KindEmail)
@@ -403,11 +395,6 @@ FROM notification_channels WHERE enabled AND kind=$1 ORDER BY id`, notify.KindEm
 		if err := rows.Scan(&c.ID, &c.Name, &c.Kind, &c.Config, &c.Mode, &c.Filter, &c.RatePerMin); err != nil {
 			return nil, err
 		}
-		cfg, err := openSecret(colNotifConfig, string(c.Config))
-		if err != nil {
-			return nil, err
-		}
-		c.Config = json.RawMessage(cfg)
 		out = append(out, &c)
 	}
 	return out, rows.Err()

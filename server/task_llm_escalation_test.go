@@ -6,7 +6,7 @@ import (
 	"iter"
 	"testing"
 
-	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/norma/llm"
 )
 
@@ -77,3 +77,4 @@ func TestEscalationAdvancesAfterConsecutiveFailures(t *testing.T) {
 		t.Fatalf("exhaust calls=%d want 2", exhaustCalls)
 	}
 }
+

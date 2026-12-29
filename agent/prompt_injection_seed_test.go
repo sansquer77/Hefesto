@@ -7,7 +7,6 @@ import "testing"
 func TestPromptSeedsDoNotCarryInjectionBlock(t *testing.T) {
 	seeds := BuiltinPromptSeeds()
 	seeds["reporter"] = ReporterDefaultPrompt
-	seeds["auditor"] = AuditorDefaultPrompt
 	for name, tmpl := range seeds {
 		if strings.Contains(tmpl, untrustedContentRules) {
 			t.Errorf("%s seed still carries the untrusted-content block in its editable body", name)
@@ -19,9 +18,9 @@ func TestPromptSeedsDoNotCarryInjectionBlock(t *testing.T) {
 // tail: the #49 block for the roles that read target output, the untrusted-data
 // rule for the planner and the cold-digest compactor.
 func TestInjectionTailSurvivesPromptOverride(t *testing.T) {
-	prev := PromptOverride()
-	t.Cleanup(func() { SetPromptOverride(prev) })
-	SetPromptOverride(func(string) (string, bool) { return "BARE BODY", true })
+	prev := PromptOverride
+	t.Cleanup(func() { PromptOverride = prev })
+	PromptOverride = func(string) (string, bool) { return "BARE BODY", true }
 
 	content := map[string]string{
 		"worker":    workerSystem("", "", "/data", "/run"),
@@ -29,7 +28,6 @@ func TestInjectionTailSurvivesPromptOverride(t *testing.T) {
 		"auto":      chatSystem("auto", "/data", "/work"),
 		"pentest":   chatSystem("pentest", "/data", "/work"),
 		"reporter":  chatSystem("reporter", "/data", "/work"),
-		"auditor":   chatSystem(AuditorAgentKey, "/data", "/work"),
 		"custom":    chatSystem("custom-assistant", "/data", "/work"),
 	}
 	for role, sys := range content {
@@ -66,8 +64,8 @@ func TestInjectionTailSurvivesPromptOverride(t *testing.T) {
 // A body that already carries the block (a DB row seeded before the move) does
 // not get it twice; the code defaults carry it exactly once.
 func TestInjectionTailNotDuplicated(t *testing.T) {
-	prev := PromptOverride()
-	t.Cleanup(func() { SetPromptOverride(prev) })
+	prev := PromptOverride
+	t.Cleanup(func() { PromptOverride = prev })
 
 	render := func() map[string]string {
 		return map[string]string{
@@ -76,21 +74,20 @@ func TestInjectionTailNotDuplicated(t *testing.T) {
 			"auto":      chatSystem("auto", "/data", "/work"),
 			"pentest":   chatSystem("pentest", "/data", "/work"),
 			"reporter":  chatSystem("reporter", "/data", "/work"),
-			"auditor":   chatSystem(AuditorAgentKey, "/data", "/work"),
 			"custom":    chatSystem("custom-assistant", "/data", "/work"),
 		}
 	}
 
-	SetPromptOverride(func(string) (string, bool) {
+	PromptOverride = func(string) (string, bool) {
 		return "LEGACY BODY\n\n" + untrustedContentRules + "\n\nMore rules.", true
-	})
+	}
 	for role, sys := range render() {
 		if n := strings.Count(sys, untrustedContentRules); n != 1 {
 			t.Errorf("legacy %s: untrusted-content block rendered %d times, want 1", role, n)
 		}
 	}
 
-	SetPromptOverride(nil)
+	PromptOverride = nil
 	for role, sys := range render() {
 		if n := strings.Count(sys, untrustedContentRules); n != 1 {
 			t.Errorf("default %s: untrusted-content block rendered %d times, want 1", role, n)

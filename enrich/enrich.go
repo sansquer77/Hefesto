@@ -7,7 +7,6 @@
 package enrich
 
 import (
-	"context"
 	"crypto/tls"
 	"html"
 	"io"
@@ -20,10 +19,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/hefesto/db"
-	"github.com/Autumn-27/hefesto/egress"
-	"github.com/Autumn-27/hefesto/intercept"
+	"github.com/Autumn-27/artex/db"
 
+	"github.com/miekg/dns"
 	"github.com/projectdiscovery/dnsx/libs/dnsx"
 )
 
@@ -36,9 +34,8 @@ const (
 
 type job struct {
 	kind jobKind
-	id   int64           // asset id (domain for DNS, site for HTTP)
-	arg  string          // host (DNS) or url (HTTP)
-	ctx  context.Context // HTTP: carries the target scope the probe dials under
+	id   int64  // asset id (domain for DNS, site for HTTP)
+	arg  string // host (DNS) or url (HTTP)
 }
 
 // Engine owns the resolver, the proxy-routed HTTP client, and the worker pool.
@@ -67,8 +64,16 @@ func New(as *db.AssetStore, proxy func() string, workers int) *Engine {
 	if workers <= 0 {
 		workers = 4
 	}
-	// Public DNS enrichment is disabled by policy.
-	var resolv *dnsx.DNSX
+	resolv, err := dnsx.New(dnsx.Options{
+		BaseResolvers: dnsx.DefaultResolvers,
+		MaxRetries:    3,
+		QuestionTypes: []uint16{dns.TypeA, dns.TypeAAAA, dns.TypeCNAME},
+		Timeout:       4 * time.Second,
+	})
+	if err != nil {
+		log.Printf("[enrich] dnsx init failed, DNS resolution disabled: %v", err)
+		resolv = nil
+	}
 	e := &Engine{
 		as:     as,
 		resolv: resolv,
@@ -85,25 +90,15 @@ func New(as *db.AssetStore, proxy func() string, workers int) *Engine {
 // buildClient returns an HTTP client that dials via the recording proxy (resolved
 // per-request via proxy(), so the traffic-capture toggle applies live) and skips
 // TLS verification (the proxy re-signs with its MITM CA; targets are often
-// self-signed — this is a pentest probe). Every connection goes through
-// intercept.PinnedDialer, under the target scope of the request's context: a
-// probe without a scope is refused. When the scope's gate is on, the probe
-// connects to the target itself, without the proxy, so that the dialer decides
-// on the target and connects only to the addresses a pin covers. Every request
-// goes through the egress governor current at that request (the noise profile;
-// off by default), so a changed profile applies without rebuilding the client.
+// self-signed — this is a pentest probe).
 func buildClient(proxy func() string) *http.Client {
 	tr := &http.Transport{
 		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true},
 		DisableKeepAlives:   true,
 		TLSHandshakeTimeout: httpTimeout,
-		DialContext:         intercept.PinnedDialer("enrich", true),
 	}
 	if proxy != nil {
-		tr.Proxy = func(req *http.Request) (*url.URL, error) {
-			if intercept.GateOn(req.Context()) {
-				return nil, nil // direct: the dialer decides on the target
-			}
+		tr.Proxy = func(*http.Request) (*url.URL, error) {
 			p := proxy()
 			if p == "" {
 				return nil, nil // direct
@@ -112,7 +107,7 @@ func buildClient(proxy func() string) *http.Client {
 		}
 	}
 	return &http.Client{
-		Transport: egress.Dynamic("enrich", tr),
+		Transport: tr,
 		Timeout:   httpTimeout,
 		// cap redirects; keep them within scope by re-checking at probe time
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -121,14 +116,10 @@ func buildClient(proxy func() string) *http.Client {
 
 // ResolveDomain enqueues a DNS resolution for a domain asset (ungated). host is the
 // FQDN. No-op for an empty engine.
-func (e *Engine) ResolveDomain(id int64, host string) { e.enqueue(job{jobDNS, id, host, nil}) }
+func (e *Engine) ResolveDomain(id int64, host string) { e.enqueue(job{jobDNS, id, host}) }
 
 // ProbeSite enqueues an HTTP probe for a web-asset (site). rawURL is the site URL.
-// ctx carries the target scope of the call that asks for the probe: the probe
-// connects under that scope (see buildClient).
-func (e *Engine) ProbeSite(ctx context.Context, id int64, rawURL string) {
-	e.enqueue(job{jobHTTP, id, rawURL, ctx})
-}
+func (e *Engine) ProbeSite(id int64, rawURL string) { e.enqueue(job{jobHTTP, id, rawURL}) }
 
 func (e *Engine) enqueue(j job) {
 	if e == nil || id0(j.id) || j.arg == "" {
@@ -164,7 +155,7 @@ func (e *Engine) worker() {
 			case jobDNS:
 				e.doDNS(j.id, j.arg)
 			case jobHTTP:
-				e.doHTTP(j.ctx, j.id, j.arg)
+				e.doHTTP(j.id, j.arg)
 			}
 		}
 	}
@@ -230,15 +221,16 @@ func (e *Engine) doDNS(id int64, host string) {
 
 var reTitle = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 
-func (e *Engine) doHTTP(ctx context.Context, id int64, rawURL string) {
+func (e *Engine) doHTTP(id int64, rawURL string) {
 	host := hostOf(rawURL)
 	if host == "" {
 		return
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", rawURL, nil)
+	req, err := http.NewRequest("GET", rawURL, nil)
 	if err != nil {
 		return
 	}
+	req.Header.Set("User-Agent", "artex-enrich/1.0")
 	resp, err := e.client.Do(req)
 	if err != nil {
 		return

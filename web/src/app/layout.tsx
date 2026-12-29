@@ -14,7 +14,6 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: APP_CONFIG.meta.title,
-  icons: { icon: "/favicon.ico?v=forge", apple: "/icon.png" },
   description: APP_CONFIG.meta.description,
 };
 

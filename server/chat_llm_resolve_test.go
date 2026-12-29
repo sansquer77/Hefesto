@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/artex/db"
 )
 
 // TestChatUnavailableReasonDistinguishesStates pins the operator-facing message
@@ -18,9 +18,7 @@ func TestChatUnavailableReasonDistinguishesStates(t *testing.T) {
 	}
 	defer m.Close()
 	td := t.TempDir()
-	ctx, cancel := context.WithCancel(context.Background())
-	s := New(ctx, m, td, td, td)
-	defer stopTestServer(t, s, cancel)
+	s := New(context.Background(), m, td, td, td)
 
 	// Start from a clean profile table; other tests in the shared DB may have left rows.
 	existing, _ := m.pg.ListProfiles()
@@ -70,9 +68,7 @@ func TestResolveChatAgentHonoursConversationProfile(t *testing.T) {
 	}
 	defer m.Close()
 	td := t.TempDir()
-	ctx, cancel := context.WithCancel(context.Background())
-	s := New(ctx, m, td, td, td)
-	defer stopTestServer(t, s, cancel)
+	s := New(context.Background(), m, td, td, td)
 
 	// Force the global fallback to nil so a non-nil result can ONLY come from the
 	// conversation's own profile — this is exactly the situation the user hit

@@ -29,7 +29,14 @@ func htmlSeverityColor(severity string) string {
 
 // htmlTitle returns the email subject.
 func htmlTitle(m Message) string {
-	return messageTitle(m)
+	if m.Batch {
+		return fmt.Sprintf("Vulnerability digest · %d total", len(m.Items))
+	}
+	if len(m.Items) == 0 {
+		return "Vulnerability notification"
+	}
+	it := m.Items[0]
+	return fmt.Sprintf("[%s] %s", SeverityLabel(it.Severity), OneLine(it.Title(), 0))
 }
 
 // htmlBody renders the email body HTML. maxRunes<=0 means no truncation.

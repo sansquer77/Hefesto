@@ -1,23 +1,29 @@
-// Package notify implements the email push channel adapter for vulnerability
-// findings.
+// Package notify implements email notifications for vulnerability findings.
 //
 // Layering: this package is a **leaf package** that depends only on the standard
 // library. It knows neither the database nor server. Channel configuration is
 // passed in as map[string]any (corresponding to the notification_channels.config
 // JSONB column), and the content to push is passed in as a Message. The benefit of
-// this split is that the truly error-prone parts — signature computation, UTF-8
-// truncation, filter matching — can be unit-tested without PostgreSQL, while the
-// host only does orchestration on the server side.
+// this split is that the error-prone parts — SMTP message construction, HTML
+// escaping, and filter matching — can be unit-tested without PostgreSQL, while
+// the host only does orchestration on the server side.
 //
 // Concurrency contract: Channel implementations must be **stateless**. The same
-// Channel instance is shared concurrently by multiple email configurations; all
+// Channel instance may be shared concurrently by multiple configurations; all
 // credentials are passed in via the cfg parameter.
 package notify
 
 // Channel kind identifiers. The values are also the valid set of
 // notification_channels.kind, whitelisted on the server side (same approach as
 // findings.status — no DB CHECK constraint, so adding channels later is easy).
-const KindEmail = "email" // SMTP email
+const (
+	KindEmail = "email" // SMTP email
+)
+
+const (
+	DefaultMaxAssetsShown  = 3
+	DefaultMaxSummaryRunes = 120
+)
 
 // Event kinds, corresponding to notification_events.kind.
 const (

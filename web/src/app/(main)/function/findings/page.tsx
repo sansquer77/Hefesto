@@ -54,7 +54,6 @@ import type {
 import { cn } from "@/lib/utils";
 
 import { AssetTree, assetPathOf } from "./_components/asset-tree";
-import { KillChainReportPanel } from "./_components/kill-chain-report";
 import {
   FINDING_STATUSES,
   type FindingEdit,
@@ -69,7 +68,7 @@ import {
   VERIFICATION_STATUSES,
 } from "./_components/findings-table";
 
-const FINDING_LIST_PREFERENCE_KEY = "hefesto_finding_list_preferences";
+const FINDING_LIST_PREFERENCE_KEY = "artex_finding_list_preferences";
 
 // List views: flat = one big cross-task table (default); grouped = collapsible groups by task;
 // asset = left asset tree + the findings under that subtree on the right.
@@ -856,7 +855,6 @@ export default function FindingsPage() {
           </TabsList>
         </Tabs>
       </div>
-      <KillChainReportPanel />
       <div className="flex flex-1 flex-col gap-4 md:gap-6">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           {statCards.map((stat) => {

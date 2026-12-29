@@ -8,9 +8,9 @@ import (
 	"strings"
 )
 
-// Channel is the adapter for one notification channel. Implementations must be
-// **stateless**: the same instance is shared concurrently by multiple channel
-// configurations, and credentials are always passed in via the cfg parameter.
+// Channel is the email delivery adapter. It must be **stateless**: the same
+// instance may be shared concurrently by multiple configurations, and
+// credentials are passed in via cfg.
 type Channel interface {
 	// Kind returns the channel type identifier; it must match the registry key.
 	Kind() string
@@ -18,30 +18,16 @@ type Channel interface {
 	// formats. The returned error is shown directly to the configurator, so the
 	// message must say "which field is missing" rather than a vague "invalid config".
 	Validate(cfg map[string]any) error
-	// Send delivers one message and returns the **number of items actually
-	// delivered** plus an error.
-	//
-	// Why return a count: every platform has a message length limit, and an
-	// aggregated message that cannot hold the whole batch gets truncated. If the
-	// caller unconditionally marked the whole batch as delivered, the truncated
-	// items would vanish — invisible in the message and shown as succeeded in the
-	// delivery history, with no way to discover the findings were never sent. By
-	// returning kept, the caller marks only the first kept items and leaves the
-	// rest for the next batch.
-	//
-	// A returned error means delivery failed; *PermanentError means do not retry.
-	// On failure kept is meaningless and the caller should ignore it.
-	Send(ctx context.Context, cfg map[string]any, m Message) (int, error)
-	// DefaultRatePerMin returns the channel's officially recommended per-minute
-	// delivery cap, used as the default rate limit when a channel instance is
-	// created. 0 means no known limit.
+	// Send delivers one message. A returned error means delivery failed;
+	// *PermanentError means do not retry.
+	Send(ctx context.Context, cfg map[string]any, m Message) error
+	// DefaultRatePerMin returns the default per-minute email limit. 0 means
+	// unlimited.
 	DefaultRatePerMin() int
 	// SecretKeys returns the config keys that are credentials. The API masks these
 	// values on readback, and a masked value on update keeps the stored original.
-	// The implementation supplies the credential fields so upper layers do not
-	// need channel-specific knowledge.
 	SecretKeys() []string
-	// DestinationKeys returns the config keys that decide "where messages go".
+	// DestinationKeys returns the SMTP settings that decide where messages go.
 	//
 	// Like SecretKeys this is security-relevant: the destination address and the
 	// credentials are two independent sets of fields. If "change only the address,

@@ -16,16 +16,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/hefesto/agent"
-	"github.com/Autumn-27/hefesto/audittrail"
-	"github.com/Autumn-27/hefesto/config"
-	pgdb "github.com/Autumn-27/hefesto/db"
-	"github.com/Autumn-27/hefesto/egress"
-	"github.com/Autumn-27/hefesto/enrich"
-	"github.com/Autumn-27/hefesto/guard"
-	"github.com/Autumn-27/hefesto/intercept"
-	"github.com/Autumn-27/hefesto/roe"
-	"github.com/Autumn-27/hefesto/traffic"
+	"github.com/Autumn-27/artex/agent"
+	pgdb "github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/enrich"
+	"github.com/Autumn-27/artex/guard"
+	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/traffic"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -57,13 +53,13 @@ type Task struct {
 	LLMChainRevision   int64   `json:"-"`
 	LLMFailoverState   string  `json:"llm_failover_state,omitempty"`
 	// LLMRotate (#85): per-intent round-robin over the task's LLM chain heads.
-	LLMRotate         bool `json:"llm_rotate,omitempty"`
-	rotateMu          sync.Mutex
-	rotateNext        int
-	LLMFailoverReason string  `json:"llm_failover_reason,omitempty"`
-	SourceTaskIDs     []int64 `json:"source_task_ids,omitempty"`
-	CompanyIDs        []int64 `json:"company_ids,omitempty"`
-	Status            string  `json:"status"` // persisted lifecycle status (done/failed/timeout are terminal; empty/other is derived from runtime state)
+	LLMRotate  bool `json:"llm_rotate,omitempty"`
+	rotateMu   sync.Mutex
+	rotateNext int
+	LLMFailoverReason  string  `json:"llm_failover_reason,omitempty"`
+	SourceTaskIDs      []int64 `json:"source_task_ids,omitempty"`
+	CompanyIDs         []int64 `json:"company_ids,omitempty"`
+	Status             string  `json:"status"` // persisted lifecycle status (done/failed/timeout are terminal; empty/other is derived from runtime state)
 	// Task-level timeout (see docs/task-timeout-and-settle-design.md). DeadlineAt/FirstRunAt are unix seconds, 0 = unset/not yet run.
 	TimeoutSeconds       int                    `json:"timeout_seconds"`
 	PlanHeartbeatSeconds int                    `json:"plan_heartbeat_seconds"` // planner heartbeat trigger interval (seconds)
@@ -81,12 +77,6 @@ type Task struct {
 	// Atomic: it is switched through the API while tool calls read it.
 	targetGate  atomic.Bool
 	interceptor *intercept.Interceptor // owner of the target gate, handed to the scope
-	// roeMu protects the trusted controller's in-memory ROE binding. Agents only
-	// receive the resulting read-only enforcer through their execution context.
-	roeMu          sync.RWMutex
-	roeEnforcer    *roe.Enforcer
-	roeCampaignID  string
-	roeEnvironment string
 
 	// pendingTriggers accumulates the concrete changes (worker done / finding) that
 	// fired planning rounds since the last one consumed them. The debounce coalesces
@@ -254,15 +244,12 @@ type DeleteTaskResult struct {
 // Manager owns the PostgreSQL data source (asset graph + every task's exploration
 // graph + config) and the in-memory set of task handles.
 type Manager struct {
-	dir           string
-	pg            *pgdb.DB
-	assets        *pgdb.AssetStore
-	traffic       *traffic.Traffic   // process-wide recording proxy (may be nil)
-	auditLedger   *audittrail.Ledger // separate local SQLite action ledger (may be nil)
-	auditErr      error
-	auditFailures atomic.Int64
-	enrich        *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
-	interceptor   *intercept.Interceptor // user-configured tool-call interception rules
+	dir         string
+	pg          *pgdb.DB
+	assets      *pgdb.AssetStore
+	traffic     *traffic.Traffic       // process-wide recording proxy (may be nil)
+	enrich      *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
+	interceptor *intercept.Interceptor // user-configured tool-call interception rules
 
 	companyMu sync.Mutex // serializes task/company-scope commits with live handle registration
 	// taskStateMu preserves commit order between PostgreSQL lifecycle writes and
@@ -316,13 +303,6 @@ const (
 	// when on, the four agent kinds wired into the platform (planner/worker/main
 	// agent/chat) have context compaction taken over by noa, replacing the built-in compaction. Read once per run; toggling affects only runs started afterwards.
 	settingNoaCompaction = "noa_compaction"
-	// Target noise profile (off|quiet|balanced|aggressive). When stored it wins over
-	// HEFESTO_NOISE_PROFILE, which stays the fallback; applied at startup and on PUT.
-	settingNoiseProfile = "noise_profile"
-	// Global Ed25519 public key used to verify signed ROE documents. It is public
-	// material, but changes are still administrative configuration because they
-	// change which campaigns the controller can authorize.
-	settingROEPublicKey = "roe_public_key"
 	// defaultWebSearchBackend is used when web search is on but no backend was picked.
 	defaultWebSearchBackend = "ddgs"
 	// deepSeekWebSearchBackend borrows the active LLM profile instead of its own
@@ -384,31 +364,6 @@ func (m *Manager) SetWorkers(n int) error {
 	return m.pg.SetSetting(settingWorkers, strconv.Itoa(n))
 }
 
-// ROEPublicKey returns the currently trusted campaign-signing key. The
-// controller keeps only the public key; private signing keys remain outside
-// Hefesto.
-func (m *Manager) ROEPublicKey() (string, bool, error) {
-	return m.pg.GetSetting(settingROEPublicKey)
-}
-
-// SetROEPublicKey validates and stores a canonical Ed25519 public key. An empty
-// value clears trust; with no trusted key, signed campaign actions must remain
-// blocked by the controller.
-func (m *Manager) SetROEPublicKey(raw string) error {
-	if strings.TrimSpace(raw) == "" {
-		return m.pg.SetSetting(settingROEPublicKey, "")
-	}
-	pub, err := roe.ParsePublicKey([]byte(raw))
-	if err != nil {
-		return fmt.Errorf("invalid ROE public key: %w", err)
-	}
-	canonical, err := roe.CanonicalPublicKey(pub)
-	if err != nil {
-		return fmt.Errorf("canonicalize ROE public key: %w", err)
-	}
-	return m.pg.SetSetting(settingROEPublicKey, canonical)
-}
-
 // Enrich returns the asset auto-completion engine (may be nil if init failed).
 func (m *Manager) Enrich() *enrich.Engine { return m.enrich }
 
@@ -436,16 +391,10 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Before anything reads a stored secret: load the key, encrypt legacy plaintext.
-	if err := pg.InitSecrets(config.KeyDir()); err != nil {
-		pg.Close()
-		return nil, fmt.Errorf("secrets at rest: %w", err)
-	}
 	if err := pg.RecoverFindingRetests(); err != nil {
 		pg.Close()
 		return nil, fmt.Errorf("recover finding retests: %w", err)
 	}
-	egress.SetProfile(startupNoiseProfile(pg))
 	if err := pg.EnsureLLMRecordsTable(); err != nil {
 		log.Printf("[llmrec] create table: %v", err)
 	}
@@ -490,15 +439,6 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 			}()
 		}
 	}
-	ledger, auditErr := audittrail.Open(filepath.Join(dir, "audit", "actions.sqlite"))
-	if auditErr != nil {
-		log.Printf("[audit] local action ledger unavailable: %v", auditErr)
-		agent.SetActionObserver(nil)
-	} else {
-		m.auditLedger = ledger
-		agent.SetActionObserver(m)
-	}
-	m.auditErr = auditErr
 	// Asset auto-completion engine (§5): HTTP probes routed through the recording
 	// proxy (via m.ProxyAddr, which honors the traffic-capture toggle).
 	m.trafficOn = pg.GetBool(settingTrafficCapture, false)
@@ -895,15 +835,8 @@ func (m *Manager) SetGlobalProxy(raw string) error {
 func (m *Manager) Close() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	agent.SetActionObserver(nil)
 	if m.traffic != nil {
 		m.traffic.Close()
-	}
-	if m.auditLedger != nil {
-		if err := m.auditLedger.Close(); err != nil {
-			_ = m.pg.Close()
-			return err
-		}
 	}
 	return m.pg.Close()
 }
@@ -958,38 +891,7 @@ func taskFromPG(pt *pgdb.Task, store *pgdb.ExplorationStore, ic *intercept.Inter
 // Enabled reads the task's opt-in flag on every call, so a switch through the
 // API takes effect on the next tool call.
 func (t *Task) targetScope(wait time.Duration) intercept.TargetScope {
-	t.roeMu.RLock()
-	e, campaign, environment := t.roeEnforcer, t.roeCampaignID, t.roeEnvironment
-	t.roeMu.RUnlock()
-	return intercept.TargetScope{TaskID: t.ID, CampaignID: campaign, Environment: environment, Enabled: t.targetGate.Load, WaitBound: wait, Interceptor: t.interceptor, ROE: e}
-}
-
-func (t *Task) installROE(enforcer *roe.Enforcer, campaignID, environment string) {
-	t.roeMu.Lock()
-	t.roeEnforcer, t.roeCampaignID, t.roeEnvironment = enforcer, campaignID, environment
-	t.roeMu.Unlock()
-}
-
-func (t *Task) revokeROE() bool {
-	t.roeMu.RLock()
-	e := t.roeEnforcer
-	t.roeMu.RUnlock()
-	if e == nil {
-		return false
-	}
-	e.Revoke()
-	t.targetGate.Store(false)
-	return true
-}
-
-func (t *Task) roeStatus() (hash, keyID, campaignID, environment string, active bool) {
-	t.roeMu.RLock()
-	defer t.roeMu.RUnlock()
-	if t.roeEnforcer == nil || t.roeEnforcer.IsRevoked() {
-		return "", "", "", "", false
-	}
-	v := t.roeEnforcer.Verified()
-	return v.Hash, v.KeyID, t.roeCampaignID, t.roeEnvironment, true
+	return intercept.TargetScope{TaskID: t.ID, Enabled: t.targetGate.Load, WaitBound: wait, Interceptor: t.interceptor}
 }
 
 // searchBackendEndpoints are the endpoints of the search backends. The
@@ -1364,13 +1266,7 @@ func (m *Manager) ApplyTaskAdmission(id, expectedStatus, status string, queued b
 	        WHEN paused_at IS NOT NULL AND deadline_at IS NOT NULL THEN deadline_at + (now() - paused_at)
 	        ELSE deadline_at
 	    END,
-	    paused_at=NULL,
-	    -- A revive (terminal -> non-terminal) starts a new run: drop the previous
-	    -- run's end reason (e.g. budget) so it never marks the new one.
-	    end_reason=CASE
-	        WHEN $2 NOT IN ('done','failed','timeout') THEN ''
-	        ELSE end_reason
-	    END
+	    paused_at=NULL
 	WHERE id=$1 AND deleted_at IS NULL AND status=$6
 	RETURNING queued_at, queue_mode, completed_at, first_run_at, deadline_at`, n, status, queued, mode, preservePosition, expectedStatus).
 		Scan(&queuedAt, &committedMode, &completedAt, &firstRunAt, &deadlineAt)
@@ -1563,15 +1459,14 @@ func (m *Manager) StampTaskFirstRun(id string) (int64, error) {
 // SetTaskStatusGuarded sets a TERMINAL status only if the task isn't already terminal
 // (resolves the completed↔timeout race — first terminal writer wins). Reflects the
 // won status on the live handle. won=false means another terminal already stuck.
-// endReason is persisted with the status (empty or db.EndReasonBudget).
-func (m *Manager) SetTaskStatusGuarded(id, status, endReason string) (won bool, err error) {
+func (m *Manager) SetTaskStatusGuarded(id, status string) (won bool, err error) {
 	m.taskStateMu.Lock()
 	defer m.taskStateMu.Unlock()
 	n, err := strconv.ParseInt(id, 10, 64)
 	if err != nil {
 		return false, err
 	}
-	won, err = m.pg.SetTerminalStatusGuarded(n, status, endReason)
+	won, err = m.pg.SetTerminalStatusGuarded(n, status)
 	if err != nil || !won {
 		return won, err
 	}

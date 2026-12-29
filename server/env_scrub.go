@@ -1,52 +1,28 @@
 package server
 
-import (
-	"os"
-	"strings"
-)
+import "os"
 
-// childEnvAllowlist contains environment values needed by the running server or
-// for basic child-process operation. Credentials and arbitrary host settings
-// must be passed to a tool explicitly, not inherited from the operator's shell.
-var childEnvAllowlist = map[string]bool{
-	"PATH": true, "HOME": true, "TMPDIR": true, "TMP": true, "TEMP": true,
-	"LANG": true, "LC_ALL": true, "LC_CTYPE": true, "TZ": true,
-	"SSL_CERT_FILE": true, "SSL_CERT_DIR": true,
-	"SYSTEMROOT": true, "WINDIR": true, "PATHEXT": true, "COMSPEC": true,
-	"USERPROFILE": true, "APPDATA": true, "LOCALAPPDATA": true,
-	"HEFESTO_NOTIFY_ALLOW_LOCAL": true,
-	"HEFESTO_TOOL_RAG": true, "HEFESTO_TOOL_RAG_TOPK": true,
-	"HEFESTO_TARGET_USER_AGENT": true, "HEFESTO_NOISE_PROFILE": true,
-	"HEFESTO_TASK_BUDGET_TOKENS": true, "HEFESTO_TASK_BUDGET_TURNS": true,
-	"HEFESTO_INTENT_BUDGET_TOKENS": true, "HEFESTO_INTENT_BUDGET_TURNS": true,
-	"HEFESTO_UPDATE_CHECK": true, "HEFESTO_RSI_LESSONS": true,
-	"HEFESTO_BTW_MAX_OUTPUT_TOKENS": true, "HEFESTO_UNTRUSTED_BOUNDARY": true,
-}
+// secretEnv lists the credentials read from the environment only at startup:
+// ARTEX_PG_DSN by NewManager, the API keys by agent.FromEnv inside New.
+var secretEnv = []string{"ARTEX_PG_DSN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"}
 
-// ScrubSecretEnv removes ambient variables once startup has read its
-// configuration. Child processes inherit only the small runtime allowlist;
-// credentials and arbitrary environment data require explicit tool config.
+// ScrubSecretEnv removes secretEnv from the process environment once startup has
+// read it. Child processes (agent shells, custom tools, MCP stdio servers) copy
+// os.Environ() when they are spawned, so they no longer inherit these values.
 //
 // It runs inside New, after both readers and before the MCP discovery goroutine
 // and the task resume loop: both can spawn children, and resuming a task starts
 // workers that run shells. Scrubbing in main after New returned left that window
 // open.
 func ScrubSecretEnv() {
-	for _, entry := range os.Environ() {
-		for i := 0; i < len(entry); i++ {
-			if entry[i] == '=' {
-				if !childEnvAllowlist[strings.ToUpper(entry[:i])] {
-					_ = os.Unsetenv(entry[:i])
-				}
-				break
-			}
-		}
+	for _, k := range secretEnv {
+		_ = os.Unsetenv(k)
 	}
 }
 
 // Option configures New. Options keep the test call sites unchanged: only the
 // binary opts into scrubbing, because tests create several servers in one
-// process and still need HEFESTO_PG_DSN on later calls.
+// process and still need ARTEX_PG_DSN on later calls.
 type Option func(*Server)
 
 // WithSecretScrub makes New drop the startup secrets after reading them, before

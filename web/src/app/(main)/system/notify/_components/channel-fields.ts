@@ -1,14 +1,15 @@
-// Email notification field definitions and form parsing helpers.
-export const KIND_LABEL: Record<string, string> = { email: "Email" };
+// SMTP channel fields and form-value parsing helpers.
+export const KIND_LABEL: Record<string, string> = {
+  email: "Email / SMTP",
+};
 
-export type FieldKind = "text" | "password" | "number" | "select" | "textarea" | "switch" | "kv" | "list";
+export type FieldKind = "text" | "password" | "number" | "switch" | "list";
 export interface FieldDef {
   key: string;
   label: string;
   kind: FieldKind;
   placeholder?: string;
   help?: string;
-  options?: { value: string; label: string }[];
 }
 
 export const CHANNEL_FIELDS: Record<string, FieldDef[]> = {
@@ -19,13 +20,13 @@ export const CHANNEL_FIELDS: Record<string, FieldDef[]> = {
       label: "Port",
       kind: "number",
       placeholder: "587",
-      help: "587 uses STARTTLS; for 465 turn 'Implicit TLS' on",
+      help: "587 uses STARTTLS; for port 465 enable implicit TLS",
     },
     { key: "username", label: "Account", kind: "text" },
     { key: "password", label: "Password / auth code", kind: "password" },
-    { key: "from", label: "From", kind: "text", placeholder: "hefesto@example.com" },
+    { key: "from", label: "From", kind: "text", placeholder: "artex@example.com" },
     { key: "to", label: "Recipients", kind: "list", help: "Separate multiple addresses with commas" },
-    { key: "tls", label: "Implicit TLS", kind: "switch", help: "On for port 465; keep off for 587 (STARTTLS is automatic)" },
+    { key: "tls", label: "Implicit TLS", kind: "switch", help: "Enable for port 465; STARTTLS is attempted on other ports" },
   ],
 };
 
@@ -52,7 +53,7 @@ export type ChannelForm = {
   onStatusChange: boolean;
 };
 
-export const emptyForm = (kind = "email"): ChannelForm => ({
+export const emptyForm = (kind: string): ChannelForm => ({
   name: "",
   kind,
   mode: "realtime",
@@ -66,17 +67,6 @@ export const emptyForm = (kind = "email"): ChannelForm => ({
   assetIDsText: "",
   onStatusChange: false,
 });
-
-export function parseKV(text: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const line of text.split("\n")) {
-    const t = line.trim();
-    if (!t) continue;
-    const i = t.indexOf("=");
-    if (i > 0) out[t.slice(0, i).trim()] = t.slice(i + 1).trim();
-  }
-  return out;
-}
 
 export function parseIDs(text: string): number[] {
   return text

@@ -4,9 +4,7 @@ import { CheckIcon } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import type { NotificationFilter } from "@/lib/types";
 
 // asText / inputType are value helpers local to this file (tightly coupled to control rendering); they do not belong in channel-fields.
@@ -61,40 +59,8 @@ export function ConfigField({
     );
   }
 
-  if (def.kind === "select") {
-    return (
-      <div className="grid gap-2">
-        <Label>{def.label}</Label>
-        <Select value={raw || def.options?.[0]?.value} onValueChange={onChange}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(def.options ?? []).map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-    );
-  }
-
-  // Controls dispatch on field kind. An if chain rather than nested ternaries, because four controls need distinguishing
-  // and a three-deep ternary already forces the reader to stop and count brackets.
+  // Controls dispatch on field kind so the SMTP fields keep their input types.
   function control() {
-    if (def.kind === "textarea" || def.kind === "kv") {
-      return (
-        <Textarea
-          id={id}
-          className="font-mono"
-          placeholder={def.placeholder}
-          value={masked ? "" : raw}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      );
-    }
     if (def.kind === "list") {
       return (
         <Input

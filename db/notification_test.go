@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/hefesto/notify"
+	"github.com/Autumn-27/artex/notify"
 )
 
 // Every case in this file connects to a real PostgreSQL (skipped when unavailable).
@@ -34,7 +34,7 @@ func newTestChannel(t *testing.T, d *DB, kind, mode string, filter string) *Noti
 		Name:       "test-channel-" + t.Name(),
 		Kind:       kind,
 		Mode:       mode,
-		Config:     json.RawMessage(`{"webhook":"https://example.com/hook"}`),
+		Config:     json.RawMessage(`{"host":"smtp.example.com"}`),
 		Filter:     json.RawMessage(filter),
 		RatePerMin: 100,
 	}
@@ -45,6 +45,15 @@ func newTestChannel(t *testing.T, d *DB, kind, mode string, filter string) *Noti
 	t.Cleanup(func() { d.Exec(`DELETE FROM notification_channels WHERE id=$1`, id) })
 	ch.ID = id
 	return ch
+}
+
+func TestSaveNotificationChannelRejectsUnsupportedKind(t *testing.T) {
+	d := notifyTestDB(t)
+	if _, err := d.SaveNotificationChannel(context.Background(), &NotificationChannel{
+		Name: "unsupported", Kind: "telegram",
+	}); err == nil {
+		t.Fatal("database API accepted a notification kind without an adapter")
+	}
 }
 
 // addTestEvent writes one event directly (no finding), for testing fan-out and delivery.
@@ -225,6 +234,35 @@ func TestFanOutMarksEventsWithNoMatchingChannel(t *testing.T) {
 	}
 	if !fanned {
 		t.Fatal("an event hitting no channel must still be marked dispatched, otherwise it is rescanned forever")
+	}
+}
+
+func TestFanOutIgnoresUnsupportedLegacyChannels(t *testing.T) {
+	d := notifyTestDB(t)
+	ctx := context.Background()
+	var legacyID int64
+	err := d.QueryRowContext(ctx, `INSERT INTO notification_channels
+(name,kind,enabled,config,mode,filter,rate_per_min)
+VALUES($1,$2,true,$3,$4,'{}',20) RETURNING id`,
+		"legacy unsupported", "telegram", `{"bot_token":"legacy-token","chat_id":"123"}`, NotifyModeRealtime).Scan(&legacyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Exec(`DELETE FROM notification_channels WHERE id=$1`, legacyID) })
+
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck
+	channels, err := listEnabledNotificationChannelsTx(ctx, tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ch := range channels {
+		if ch.ID == legacyID {
+			t.Fatal("unsupported legacy channel was included in the dispatchable channel set")
+		}
 	}
 }
 
@@ -708,9 +746,8 @@ func TestNotificationChannelCRUDRoundTrip(t *testing.T) {
 //
 // Historical bug: SaveNotificationChannel had `if RatePerMin <= 0 { use default }`, so
 // while the docs, the UI hint, and takeTokens all interpreted "0=unlimited", the write
-// layer alone silently changed it to 20 (DingTalk/WeCom/Telegram) or 100 (Feishu) —
-// operators thought they had lifted the limit while actually being capped, with no hint
-// at all. Only the request body can express the difference between "unspecified" and
+// layer silently changed it to a default — operators thought they had lifted the limit
+// while actually being capped, with no hint at all. Only the request body can express the difference between "unspecified" and
 // "explicit 0", so the default is filled in the server layer (see notifyCreateChannel);
 // the db layer just stores.
 func TestSaveNotificationChannelKeepsExplicitZeroRate(t *testing.T) {
@@ -720,7 +757,7 @@ func TestSaveNotificationChannelKeepsExplicitZeroRate(t *testing.T) {
 	// Explicit 0 (no rate limit): must be stored as-is.
 	unlimited := &NotificationChannel{
 		Name: "no rate limit", Kind: notify.KindEmail, RatePerMin: 0,
-		Config: json.RawMessage(`{"webhook":"https://example.com/h"}`),
+		Config: json.RawMessage(`{"host":"smtp.example.com"}`),
 	}
 	id, err := d.SaveNotificationChannel(ctx, unlimited)
 	if err != nil {
@@ -741,7 +778,7 @@ func TestSaveNotificationChannelKeepsExplicitZeroRate(t *testing.T) {
 	// A negative value is invalid input and must be rejected, not silently rewritten.
 	bad := &NotificationChannel{
 		Name: "negative rate limit", Kind: notify.KindEmail, RatePerMin: -1,
-		Config: json.RawMessage(`{"webhook":"https://example.com/h"}`),
+		Config: json.RawMessage(`{"host":"smtp.example.com"}`),
 	}
 	if _, err := d.SaveNotificationChannel(ctx, bad); err == nil {
 		t.Fatal("a negative rate limit should be rejected")

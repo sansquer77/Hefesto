@@ -1,4 +1,4 @@
-// HEFESTO domain model — types used across the UI.
+// ARTEX domain model — types used across the UI.
 // Derived from the functional spec (section 7: key data shapes).
 
 export type TaskStatus = "created" | "queued" | "running" | "paused" | "done" | "failed" | "timeout";
@@ -350,7 +350,7 @@ export interface WorkspaceFile {
   content?: string;
 }
 
-// One row of a task's test scope (coverage denominator; coverage scope, not enforced).
+// One row of a task's test scope (coverage denominator + authorization boundary).
 export interface TaskScopeRow {
   id: number;
   task_id: number;
@@ -567,15 +567,6 @@ export interface FindingStats {
   low: number;
   vulnclasses: string[];
   tasks: FindingTaskOption[];
-}
-
-export interface EnvironmentKillChainReport {
-  report: string;
-  finding_count: number;
-  current_finding_count?: number;
-  source_updated_at?: string;
-  current_source_updated_at?: string;
-  updated_at?: string;
 }
 
 // FindingTaskOption is one entry of the findings page's "by task" filter dropdown: tasks
@@ -971,31 +962,9 @@ export interface Settings {
   // Render limits of IM messages; 0 = no truncation. The backend answers 400 outside the bounds.
   notify_summary_max_runes?: number; // summary characters per finding, 0-4000, default 120
   notify_assets_max_shown?: number; // asset names listed per finding, 0-50, default 3
-  // Target noise profile; the stored setting wins over HEFESTO_NOISE_PROFILE. Applies to the next request.
-  noise_profile?: NoiseProfileName;
-  // Global Ed25519 verification key for signed ROEs. The private signing key is
-  // never uploaded; the backend returns only public material and its fingerprint.
-  roe_public_key?: string;
-  roe_public_key_set?: boolean;
-  roe_public_key_fingerprint?: string;
 }
 
-export type NoiseProfileName = "off" | "quiet" | "balanced" | "aggressive";
-
-// GET /api/settings/noise: the current profile and its per-host counters (current minute, no reset).
-export interface NoiseStatus {
-  profile: NoiseProfileName;
-  hosts: {
-    host: string;
-    rpm: number;
-    peak_rpm: number;
-    peak_inflight: number;
-    inflight: number;
-    duplicates_avoided: number;
-  }[];
-}
-
-// ---- Vulnerability email push ----
+// ---- Vulnerability IM push ----
 
 // NotificationFilter is a channel's filter conditions; all fields are optional, absent means no filtering.
 // The backend validates none of them: a malformed config counts as "matched" (better to over-push than to miss).
@@ -1309,8 +1278,7 @@ export interface Stats {
 // ---- Intercept Rules ----
 export type InterceptAction = "allow" | "deny" | "ask";
 export type InterceptMatchTarget = "tool_name" | "tool_input";
-// argv: pattern is a JSON array of tokens, the prefix of a Bash command (program and subcommands; flags are not constrained).
-export type InterceptMatchType = "string" | "regex" | "argv";
+export type InterceptMatchType = "string" | "regex";
 
 export interface InterceptRule {
   id: number;
@@ -1399,26 +1367,11 @@ export interface InterceptPending {
   reason: string; // the rule's message or the model's verdict reason (model verdicts carry a [model] prefix)
   decided_at?: string;
   created_at: string;
-  // Deterministic risk score, computed by the server when a pending row is read.
-  risk?: InterceptRisk;
-}
-
-export interface InterceptRisk {
-  score: number; // 0..100
-  level: "low" | "medium" | "high";
-  reasons: string[];
-}
-
-export interface InterceptBatchDecideResult {
-  decided: number;
-  failed: number;
-  results: { id: number; ok: boolean; error?: string }[];
 }
 
 // JudgeConfig: global config for model fallback approval (the model decides only when no interception rule matches).
 export interface JudgeConfig {
   enabled: boolean;
-  mode?: "closed" | "freeform"; // closed (default): fixed questions, code decides; freeform: the prompt decides
   profile_id: number; // 0 = follow the active/default profile
   prompt: string; // verdict prompt; on GET the backend backfills the full built-in template when unset
   timeout_seconds: number; // model call timeout
@@ -1502,37 +1455,6 @@ export interface ToolStat {
   tool: string;
   total: number;
   errors: number;
-}
-
-export interface AuditTrailRecord {
-  id: number;
-  event: {
-    agent_key: string;
-    task_id?: number;
-    exploration_id?: number;
-    intent_id?: number;
-    session_id?: string;
-    tool: string;
-    tool_use_id: string;
-    phase: "requested" | "result" | "unknown";
-    status: string;
-    is_error?: boolean;
-    input?: string;
-    output?: string;
-    redacted?: boolean;
-    truncated?: boolean;
-    recorded_at: string;
-  };
-  previous_hash: string;
-  hash: string;
-}
-
-export interface AuditTrailIntegrity {
-  valid: boolean;
-  events: number;
-  head_hash: string;
-  first_bad_id?: number;
-  verified_at: string;
 }
 
 // ---- LLM recording ----
@@ -1628,7 +1550,6 @@ export interface InterceptAudit {
   rule_name?: string;
   config_digest?: string;
   profile_id?: number;
-  judge_answers?: { id: string; answer: "yes" | "no" | "unknown"; evidence: string }[];
   execution_status: "not_started" | "not_executed" | "awaiting_result" | "succeeded" | "failed" | "unknown";
   output?: string;
   output_truncated?: boolean;
@@ -1636,7 +1557,6 @@ export interface InterceptAudit {
 }
 export interface InterceptDetail extends InterceptApprovalRow {
   audit: InterceptAudit | null;
-  always_allow_prefix?: string; // pending Bash request: the argv prefix "always allow" would allow
 }
 
 export type TrafficEvidenceRole = "baseline" | "proof" | "verification" | "supporting";

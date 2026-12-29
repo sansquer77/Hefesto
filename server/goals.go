@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/hefesto/agent"
-	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/db"
 )
 
 type goalSpec struct {
@@ -196,10 +196,6 @@ func (s *Server) admitTaskWhen(t *Task, mode string, requirePaused bool) (queued
 		// matching Engine gates before either parking it in FIFO or starting work;
 		// otherwise the old settling flag would make every worker skip forever.
 		s.engine.resetTimeoutRevival(t.ID)
-	}
-	if wasTerminal && status == "running" {
-		// done/failed -> running: the previous run's settle state must not gate the new one.
-		s.engine.resetSettledRun(t.ID)
 	}
 	if shouldQueue {
 		if !wasQueued {

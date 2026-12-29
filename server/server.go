@@ -20,26 +20,24 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/hefesto/agent"
-	"github.com/Autumn-27/hefesto/db"
-	"github.com/Autumn-27/hefesto/egress"
-	"github.com/Autumn-27/hefesto/intercept"
-	"github.com/Autumn-27/hefesto/llmpool"
-	"github.com/Autumn-27/hefesto/llmrec"
-	"github.com/Autumn-27/hefesto/report"
-	"github.com/Autumn-27/hefesto/roe"
-	"github.com/Autumn-27/hefesto/traffic"
+	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/llmpool"
+	"github.com/Autumn-27/artex/llmrec"
+	"github.com/Autumn-27/artex/report"
+	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/llm"
 	actool "github.com/Autumn-27/norma/tool"
 	"github.com/Autumn-27/norma/transcript"
 )
 
-// BuildVersion is the backend application version, injected from cmd/hefesto at
+// BuildVersion is the backend application version, injected from cmd/artex at
 // startup (which in turn gets it from -ldflags "-X main.version=<tag>").
 // Defaults to "dev" for local builds. Exposed to the frontend via GET /api/health.
 var BuildVersion = "dev"
 
-// Server exposes the HEFESTO backend over a JSON HTTP API for the shadcn/ui
+// Server exposes the ARTEX backend over a JSON HTTP API for the shadcn/ui
 // frontend.
 type Server struct {
 	m      *Manager
@@ -49,13 +47,13 @@ type Server struct {
 	skillDir string // root directory for skill subdirectories
 	jwtKey   []byte // HS256 signing key loaded from / generated into keyDir/jwt.key
 
-	scrubSecrets bool // drop HEFESTO_PG_DSN and the API keys from the environment once read (binary only)
+	scrubSecrets bool // drop ARTEX_PG_DSN and the API keys from the environment once read (binary only)
 
 	setupMu    sync.Mutex
 	setupToken string // one-time token POST /api/auth/init requires; empty when none is active
 
 	loginLimit     *loginLimiter  // per-IP attempt limit on POST /api/auth/login
-	trustedProxies []netip.Prefix // HEFESTO_TRUSTED_PROXIES; see clientIP
+	trustedProxies []netip.Prefix // ARTEX_TRUSTED_PROXIES; see clientIP
 
 	// concMu serializes concurrency-cap decisions (admission + reconcile) so a
 	// scheduler tick and an HTTP settings change / task creation can't both count
@@ -194,7 +192,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	// Wire DB-stored prompt templates into the agents (new design plan §3.3 / §5a). With no
 	// override row, agents keep their built-in defaults — behavior is unchanged.
 	if m.pg != nil {
-		agent.SetPromptOverride(func(key string) (string, bool) {
+		agent.PromptOverride = func(key string) (string, bool) {
 			a, err := m.pg.GetAgentByKey(key)
 			if err != nil || a == nil {
 				return "", false
@@ -204,38 +202,38 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 				return "", false
 			}
 			return t, true
-		})
+		}
 		// Wire DB-stored wrap-up (settlement) prompts. Empty column → built-in default.
-		agent.SetWrapupOverride(func(key string) (string, bool) {
+		agent.WrapupOverride = func(key string) (string, bool) {
 			a, err := m.pg.GetAgentByKey(key)
 			if err != nil || a == nil || a.WrapupPrompt == "" {
 				return "", false
 			}
 			return a.WrapupPrompt, true
-		})
+		}
 		// Wire DB-stored wrap-up turn budgets. 0 / missing → built-in per-agent default.
-		agent.SetWrapupMaxTurnsOverride(func(key string) (int, bool) {
+		agent.WrapupMaxTurnsOverride = func(key string) (int, bool) {
 			a, err := m.pg.GetAgentByKey(key)
 			if err != nil || a == nil || a.WrapupMaxTurns <= 0 {
 				return 0, false
 			}
 			return a.WrapupMaxTurns, true
-		})
+		}
 		// Wire DB-stored TASK-TIMEOUT wrap-up prompt/turns (worker/planner). Empty/0 → default.
-		agent.SetWrapupTaskTimeoutOverride(func(key string) (string, bool) {
+		agent.WrapupTaskTimeoutOverride = func(key string) (string, bool) {
 			a, err := m.pg.GetAgentByKey(key)
 			if err != nil || a == nil || a.TaskTimeoutWrapupPrompt == "" {
 				return "", false
 			}
 			return a.TaskTimeoutWrapupPrompt, true
-		})
-		agent.SetWrapupTaskTimeoutTurnsOverride(func(key string) (int, bool) {
+		}
+		agent.WrapupTaskTimeoutTurnsOverride = func(key string) (int, bool) {
 			a, err := m.pg.GetAgentByKey(key)
 			if err != nil || a == nil || a.TaskTimeoutWrapupMaxTurns <= 0 {
 				return 0, false
 			}
 			return a.TaskTimeoutWrapupMaxTurns, true
-		})
+		}
 		wireAgentAugment(m.pg, s.skillDir, s.hostTools) // wire visible skills/MCP + traffic/orchestration host tools into the agent toolset
 		domainReg := buildDomainReg(m.Assets())
 		wireTools(m.pg, domainReg)   // built-in tools table: filter per agent + override description/schema + inject defaults
@@ -248,8 +246,8 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		go s.evidenceStore().RunGC(s.ctx)
 		s.seedPythonInterpreter()     // custom script tool: detect the python interpreter at boot and store it (only when empty)
 		go newScheduler(s).Run(s.ctx) // P3 trigger scheduling (scheduled/finding/goal events), custom agents only
-		// Vulnerability IM push delivery engine. Sits beside the Scheduler but independent: push latency demands (3s)
-		// differ from the triggers' business cadence, and neither's failures drag the other down — a stuck push must not affect agent triggers.
+		// Email notification delivery engine. It runs independently of the Scheduler:
+		// a stuck SMTP delivery must not affect agent triggers.
 		go newNotifier(s).Run(s.ctx)
 		logSink.SetDB(ctx, m.pg) // restore last 100 log rows and enable async persistence
 	}
@@ -761,9 +759,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/tasks/{id}/constraints/{cid}", s.editConstraint)    // constraint management: edit a constraint
 	mux.HandleFunc("DELETE /api/tasks/{id}/constraints/{cid}", s.deleteConstraint) // constraint management: delete a constraint
 	mux.HandleFunc("POST /api/tasks/{id}/control", s.control)
-	mux.HandleFunc("GET /api/tasks/{id}/roe", s.taskROEStatus)
-	mux.HandleFunc("POST /api/tasks/{id}/roe", s.installTaskROE)
-	mux.HandleFunc("DELETE /api/tasks/{id}/roe", s.revokeTaskROE)
 	mux.HandleFunc("PUT /api/tasks/{id}/llm", s.updateTaskLLMProfiles)
 	mux.HandleFunc("GET /api/tasks/{id}/llm/resolution", s.taskLLMResolutionHandler)
 	mux.HandleFunc("POST /api/tasks/{id}/intents/{iid}/control", s.controlIntent)
@@ -796,7 +791,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/exploration/findings/asset-tree", s.findingAssetTree)
 	mux.HandleFunc("GET /api/exploration/findings/stats", s.findingStats)
 	mux.HandleFunc("GET /api/exploration/findings/export", s.findingsExport)
-	mux.HandleFunc("GET /api/exploration/kill-chain-report", s.getEnvironmentKillChainReport)
 	s.registerFindingTraffic(mux)
 	mux.HandleFunc("GET /api/exploration/findings/{id}", s.getFinding)
 	mux.HandleFunc("GET /api/exploration/findings/{id}/lineage", s.findingLineage)
@@ -832,9 +826,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/traffic/ingest", s.ingestTraffic)
 	mux.HandleFunc("GET /api/commands", s.pgListCommands)
 	mux.HandleFunc("GET /api/commands/stats", s.pgToolStats) // aggregate call counts per tool
-	mux.HandleFunc("GET /api/audit/actions/status", s.getActionAuditStatus)
-	mux.HandleFunc("GET /api/audit/actions", s.getActionAuditEvents)
-	mux.HandleFunc("GET /api/audit/actions/verify", s.verifyActionAudit)
 	mux.HandleFunc("GET /api/llm/records", s.pgListLLMRecords)
 	mux.HandleFunc("DELETE /api/llm/records", s.pgDeleteLLMRecords)
 	mux.HandleFunc("GET /api/llm/records/tasks", s.pgLLMTasks)
@@ -842,9 +833,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/llm/records/{id}", s.pgGetLLMRecord)
 	mux.HandleFunc("GET /api/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
-	mux.HandleFunc("GET /api/settings/noise", s.noiseStatus) // current noise profile + per-host counters (no reset)
-	// Vulnerability IM push. Channels are "multi-instance + per-instance filter rules" resources, so they get their own group of
-	// REST endpoints instead of being stuffed into the flat /api/settings key-value store.
+	// Email notification channels have per-instance filters and their own REST
+	// endpoints instead of being stored in the flat /api/settings key-value table.
 	mux.HandleFunc("GET /api/notify/meta", s.notifyMeta)
 	mux.HandleFunc("GET /api/notify/channels", s.notifyListChannels)
 	mux.HandleFunc("POST /api/notify/channels", s.notifyCreateChannel)
@@ -968,8 +958,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/intercept/pending", s.interceptListPending)
 	mux.HandleFunc("GET /api/intercept/pending/{id}", s.interceptGetOne)
 	mux.HandleFunc("POST /api/intercept/pending/{id}/decide", s.interceptDecide)
-	mux.HandleFunc("POST /api/intercept/pending/batch-decide", s.interceptBatchDecide)
-	mux.HandleFunc("POST /api/intercept/pending/{id}/always-allow", s.interceptAlwaysAllow) // creates an argv allow rule; the request stays pending
 	mux.HandleFunc("GET /api/intercept/history", s.interceptHistory)
 	mux.HandleFunc("GET /api/intercept/history/{id}", s.interceptDetail)
 	mux.HandleFunc("GET /api/intercept/history/{id}/execution", s.interceptExecution)
@@ -1003,7 +991,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true})
 		return
 	}
-	writeJSON(w, 200, localHealth(BuildVersion))
+	writeJSON(w, 200, map[string]any{"ok": true, "service": "artex", "version": BuildVersion})
 }
 
 func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
@@ -1361,8 +1349,7 @@ func (s *Server) getLLM(w http.ResponseWriter, r *http.Request) {
 		"provider":         s.llmCfg.Provider(),
 		"model":            s.llmCfg.Model,
 		"base_url":         s.llmCfg.BaseURL,
-		"proxy":            maskedSecret(s.llmCfg.Proxy),
-		"proxy_set":        s.llmCfg.Proxy != "",
+		"proxy":            s.llmCfg.Proxy,
 		"key_set":          s.llmCfg.APIKey != "",
 		"rate_per_second":  s.llmCfg.RatePerSecond,
 		"rate_per_minute":  s.llmCfg.RatePerMinute,
@@ -1389,11 +1376,6 @@ func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, err.Error())
 		return
-	}
-	if isMaskedSecret(req.Proxy) { // getLLM returns the proxy masked: keep the current one
-		s.cfgMu.Lock()
-		req.Proxy = s.llmCfg.Proxy
-		s.cfgMu.Unlock()
 	}
 	cfg := agent.ConfigFrom(req.Provider, req.Model, req.BaseURL, req.APIKey, req.Proxy)
 	cfg.RatePerSecond, cfg.RatePerMinute = req.RatePerSecond, req.RatePerMinute
@@ -1465,14 +1447,6 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	if req.ProfileID != nil {
 		if p, err := s.m.pg.ProfileByID(*req.ProfileID); err == nil && p != nil {
 			stored = p
-		}
-	}
-	if isMaskedSecret(req.Proxy) { // the form echoes the masked proxy: test with the stored one
-		req.Proxy = ""
-		if stored == nil {
-			s.cfgMu.Lock()
-			req.Proxy = s.llmCfg.Proxy
-			s.cfgMu.Unlock()
 		}
 	}
 	if stored != nil {
@@ -1930,11 +1904,11 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dto := taskDTO(t, s.resolvedTaskStatus(t))
-	metrics, err := s.m.PG().TaskListMetrics(t.ExpID)
+	metrics, err := s.m.PG().TaskListMetricsAll()
 	if err != nil {
 		log.Printf("[tasks] detail metrics query failed for %s — metrics zeroed: %v", t.ID, err)
 	}
-	s.applyTaskMetrics(&dto, t, metrics)
+	s.applyTaskMetrics(&dto, t, metrics[t.ExpID])
 	archiveBlockers, _ := s.m.PG().TaskArchiveBlockers()
 	applyTaskArchiveBlocker(&dto, archiveBlockers)
 	writeJSON(w, 200, dto)
@@ -1960,16 +1934,10 @@ func (s *Server) taskCoverage(w http.ResponseWriter, r *http.Request) {
 	taskID, _ := strconv.ParseInt(t.ID, 10, 64)
 	cov, err := as.TaskCoverageWithSources(taskID)
 	if err != nil {
-		log.Printf("[coverage] coverage query failed for task %d: %v", taskID, err)
-		writeErr(w, 500, "coverage query failed")
+		writeErr(w, 500, err.Error())
 		return
 	}
 	cov.Enabled = true
-	if cov.CoverageLedger, err = as.CoverageLedger(taskID); err != nil {
-		log.Printf("[coverage] ledger query failed for task %d: %v", taskID, err)
-		writeErr(w, 500, "coverage ledger query failed")
-		return
-	}
 	writeJSON(w, 200, cov)
 }
 
@@ -2347,7 +2315,7 @@ func (s *Server) findingsExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stage, err := os.MkdirTemp("", "hefesto-finding-export-")
+	stage, err := os.MkdirTemp("", "artex-finding-export-")
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -3499,16 +3467,6 @@ func (s *Server) settingsPayload() map[string]any {
 		concLimit = defaultConcurrencyLimit // when off, still echo a sane default to the UI
 	}
 	limits := notifyLimits(s.m.pg)
-	roeKey, roeKeySet, _ := s.m.ROEPublicKey()
-	roeFingerprint := ""
-	if roeKeySet {
-		if pub, err := roe.ParsePublicKey([]byte(roeKey)); err == nil {
-			roeFingerprint, _ = roe.PublicKeyFingerprint(pub)
-		} else {
-			// A malformed legacy value is never returned as usable trust material.
-			roeKey, roeKeySet = "", false
-		}
-	}
 	return map[string]any{
 		"traffic_capture":          s.m.TrafficEnabled(),
 		"agent_traffic_binding":    s.m.pg.GetBool(settingAgentTrafficBinding, false),
@@ -3517,10 +3475,8 @@ func (s *Server) settingsPayload() map[string]any {
 		"web_search_backend":       backend,
 		"brave_key_set":            strings.TrimSpace(braveKey) != "",
 		"tavily_key_set":           strings.TrimSpace(tavilyKey) != "",
-		"web_search_proxy":         maskedSecret(proxy), // proxies may carry user:pass: masked when set, "" = direct
-		"web_search_proxy_set":     proxy != "",
-		"global_proxy":             maskedSecret(s.m.GlobalProxy()), // global egress proxy, masked when set, "" = direct
-		"global_proxy_set":         s.m.GlobalProxy() != "",
+		"web_search_proxy":         proxy,                       // dedicated egress proxy (http/https/socks5), empty = direct
+		"global_proxy":             s.m.GlobalProxy(),           // global egress proxy (http/https/socks5), all target traffic goes through it, empty = direct
 		"python_interpreter":       strings.TrimSpace(pyStored), // user/auto-set value (empty = use runtime detection)
 		"workers":                  s.m.Workers(),               // number of concurrent worker agents (default 3); applies to tasks started afterwards
 		"task_concurrency_enabled": concOn,                      // task concurrency cap switch (default off)
@@ -3535,21 +3491,14 @@ func (s *Server) settingsPayload() map[string]any {
 		// Experimental: noa model-driven context compaction (default off). When on, noa takes over context
 		// compaction for the platform's four agent kinds, replacing built-in compaction; read once per run, applies to runs started afterwards.
 		"noa_compaction": s.m.NoaCompactionEnabled(),
-		// Vulnerability IM push global settings. Channels are standalone resources managed via /api/notify/*;
-		// only the three items that "apply to all channels" live here.
+		// Email notification global settings. Channel instances are managed via
+		// /api/notify/*; only settings shared by all instances live here.
 		"notify_enabled":             s.m.pg.GetBool(settingNotifyEnabled, true),
 		"notify_public_base_url":     notifyPublicBaseURL(s.m.pg),
 		"notify_digest_interval_min": notifyDigestIntervalMin(s.m.pg),
-		// Render limits of IM messages; 0 = no truncation.
+		// Render limits of email messages; 0 = no truncation.
 		"notify_summary_max_runes": limits.SummaryRunes,
 		"notify_assets_max_shown":  limits.AssetsShown,
-		// Effective target noise profile (off by default): the stored setting, else HEFESTO_NOISE_PROFILE.
-		"noise_profile": egress.CurrentProfile().Name,
-		// Public verification material is safe to display. The fingerprint lets
-		// operators confirm the active key without copying it from the panel.
-		"roe_public_key":             roeKey,
-		"roe_public_key_set":         roeKeySet,
-		"roe_public_key_fingerprint": roeFingerprint,
 	}
 }
 
@@ -3617,41 +3566,19 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		ConstraintsInjectWorker  *bool `json:"constraints_inject_worker"`
 		// Experimental: noa context compaction switch (default off); read per run, applies to runs started afterwards, no agent rebuild needed.
 		NoaCompaction *bool `json:"noa_compaction"`
-		// Vulnerability IM push global settings. The delivery engine re-reads all three every round, so changes
+		// Email notification global settings. The delivery engine re-reads them every round, so changes
 		// take effect immediately with no agent rebuild or restart.
 		NotifyEnabled    *bool   `json:"notify_enabled"`
 		NotifyBaseURL    *string `json:"notify_public_base_url"`
 		NotifyDigestMins *int    `json:"notify_digest_interval_min"`
-		// Render limits of IM messages: summary characters (0-4000) and asset names listed (0-50); 0 = no truncation.
+		// Render limits: summary characters (0-4000) and asset names listed (0-50); 0 = no truncation.
 		NotifySummaryMaxRunes *int `json:"notify_summary_max_runes"`
 		NotifyAssetsMaxShown  *int `json:"notify_assets_max_shown"`
-		// Target noise profile: off|quiet|balanced|aggressive; null = unchanged. Applies to the next request, no agent rebuild.
-		NoiseProfile *string `json:"noise_profile"`
-		// One global public verification key is shared by all users. Private keys
-		// never enter the application.
-		ROEPublicKey *string `json:"roe_public_key"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	// Validated before any other field is written, so a bad value changes nothing.
-	var noise egress.Profile
-	if req.NoiseProfile != nil {
-		var ok bool
-		if noise, ok = egress.ProfileByName(*req.NoiseProfile); !ok {
-			writeErr(w, 400, "noise_profile must be off, quiet, balanced or aggressive")
-			return
-		}
-		if err := s.m.pg.SetSetting(settingNoiseProfile, noise.Name); err != nil {
-			writeErr(w, 500, err.Error())
-			return
-		}
-		egress.SetProfile(noise)
-	}
-	// A masked placeholder echoed back keeps the stored secret, like null.
-	req.BraveKey, req.TavilyKey = keepIfMasked(req.BraveKey), keepIfMasked(req.TavilyKey)
-	req.WebSearchProxy, req.GlobalProxy = keepIfMasked(req.WebSearchProxy), keepIfMasked(req.GlobalProxy)
 	if req.ConstraintsInjectPlanner != nil {
 		if err := s.m.pg.SetBool(settingConstraintsInjectPlanner, *req.ConstraintsInjectPlanner); err != nil {
 			writeErr(w, 500, err.Error())
@@ -3668,12 +3595,6 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		// The resolver is read per run; toggling takes effect immediately for runs started afterwards, no applyLLM rebuild needed.
 		if err := s.m.SetNoaCompaction(*req.NoaCompaction); err != nil {
 			writeErr(w, 500, err.Error())
-			return
-		}
-	}
-	if req.ROEPublicKey != nil {
-		if err := s.m.SetROEPublicKey(strings.TrimSpace(*req.ROEPublicKey)); err != nil {
-			writeErr(w, 400, err.Error())
 			return
 		}
 	}
@@ -3855,17 +3776,13 @@ func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	_, backend, storedBraveKey, storedTavilyKey, storedProxy := s.m.WebSearch()
+	_, backend, storedBraveKey, storedTavilyKey, _ := s.m.WebSearch()
 	if strings.TrimSpace(req.Backend) != "" {
 		backend = req.Backend
 	}
 	// Proxy is taken from the form as-is (empty = direct), so testing reflects exactly
 	// what's shown — including an intentional "clear proxy to test direct" before saving.
-	// The masked placeholder the form shows for a saved proxy means the saved one.
 	proxy := strings.TrimSpace(req.Proxy)
-	if isMaskedSecret(proxy) {
-		proxy = storedProxy
-	}
 	// API keys are secrets the form omits when already saved, so fall back to stored.
 	braveKey := storedBraveKey
 	if strings.TrimSpace(req.BraveKey) != "" {
@@ -4145,14 +4062,9 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 			counts[ty] = len(ns)
 		}
 	}
-	var ledger *db.CoverageLedger
-	if t.CoverageEnabled {
-		taskID, _ := strconv.ParseInt(t.ID, 10, 64)
-		ledger, _ = s.m.Assets().CoverageLedger(taskID)
-	}
 	md := report.Markdown(report.Input{
 		Title: t.Description, Goal: t.Goal, GeneratedAt: time.Now(),
-		AssetCounts: counts, Findings: findings, Coverage: ledger,
+		AssetCounts: counts, Findings: findings,
 	})
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.WriteHeader(200)

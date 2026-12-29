@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/artex/db"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -17,8 +17,6 @@ func TestMain(m *testing.M) {
 	// contending on shared tables and the advisory lock below stops
 	// serializing go test ./... across packages.
 	db.SuffixTestDatabase("server")
-	// Fixed test key via env: NewManager's InitSecrets then writes no key file.
-	os.Setenv("HEFESTO_SECRET_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 	dsn, _, err := db.DSN()
 	if err != nil {
 		os.Exit(m.Run())
@@ -35,7 +33,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// skipWithoutDSN skips the test when neither HEFESTO_PG_DSN nor a config file
+// skipWithoutDSN skips the test when neither ARTEX_PG_DSN nor a config file
 // supplies a database, so fixtures that t.Fatal on a NewManager error skip
 // instead of failing. A configured database that cannot be reached still fails.
 func skipWithoutDSN(t *testing.T) {

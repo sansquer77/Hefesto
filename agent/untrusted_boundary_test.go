@@ -11,33 +11,28 @@ func TestUntrustedBoundaryEnabled(t *testing.T) {
 		env  string
 		want bool
 	}{
-		{"", true},
+		{"", false},
 		{"0", false},
 		{"false", false},
-		{"off", false},
-		{"no", false},
-		{" FALSE ", false},
-		{"Off", false},
-		{"NO", false},
+		{"yes", false},
 		{"1", true},
 		{"true", true},
 		{"on", true},
-		{"yes", true},
 		{" TRUE ", true},
-		{"anything", true},
+		{"On", true},
 	} {
-		t.Setenv("HEFESTO_UNTRUSTED_BOUNDARY", tc.env)
+		t.Setenv("ARTEX_UNTRUSTED_BOUNDARY", tc.env)
 		if got := untrustedBoundaryEnabled(); got != tc.want {
-			t.Errorf("HEFESTO_UNTRUSTED_BOUNDARY=%q: got %v, want %v", tc.env, got, tc.want)
+			t.Errorf("ARTEX_UNTRUSTED_BOUNDARY=%q: got %v, want %v", tc.env, got, tc.want)
 		}
 	}
 }
 
-func TestUntrustedBoundaryEnabledWhenUnset(t *testing.T) {
-	t.Setenv("HEFESTO_UNTRUSTED_BOUNDARY", "0") // registers restoration of the original value
-	os.Unsetenv("HEFESTO_UNTRUSTED_BOUNDARY")
-	if !untrustedBoundaryEnabled() {
-		t.Fatal("HEFESTO_UNTRUSTED_BOUNDARY unset: got false, want true")
+func TestUntrustedBoundaryDisabledWhenUnset(t *testing.T) {
+	t.Setenv("ARTEX_UNTRUSTED_BOUNDARY", "1") // registers restoration of the original value
+	os.Unsetenv("ARTEX_UNTRUSTED_BOUNDARY")
+	if untrustedBoundaryEnabled() {
+		t.Fatal("ARTEX_UNTRUSTED_BOUNDARY unset: got true, want false")
 	}
 }
 

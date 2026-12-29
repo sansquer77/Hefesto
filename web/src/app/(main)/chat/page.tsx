@@ -94,7 +94,7 @@ const CONVERSATION_LIST_PAGE = 100;
 // Which agent groups the user has collapsed in the left rail. Persisted so the
 // rail looks the same after a reload; unknown keys are harmless (a deleted agent
 // simply never renders a group again).
-const COLLAPSED_AGENTS_KEY = "hefesto.chat.collapsed-agents";
+const COLLAPSED_AGENTS_KEY = "artex.chat.collapsed-agents";
 
 function conversationIsPinned(conversation: Conversation): boolean {
   return conversation.pinned ?? Boolean(conversation.pinned_at);
@@ -379,16 +379,9 @@ function DraftChat({
   const [sending, setSending] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
 
-  // Honor an agent requested by a deep link (e.g. the Findings page's Auditor
-  // shortcut); otherwise default to Auto once agents load.
+  // default the agent to Auto once agents load.
   React.useEffect(() => {
-    if (agentKey || agents.length === 0) return;
-    const requested = new URLSearchParams(window.location.search).get("agent");
-    if (requested && agents.some((a) => a.key === requested)) {
-      setAgentKey(requested);
-    } else if (agents.some((a) => a.key === "auto")) {
-      setAgentKey("auto");
-    }
+    if (!agentKey && agents.some((a) => a.key === "auto")) setAgentKey("auto");
   }, [agentKey, agents]);
 
   const agent = agents.find((a) => a.key === agentKey);

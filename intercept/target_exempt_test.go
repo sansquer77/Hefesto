@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/artex/db"
 )
 
 // An operator may exempt a private unicast IP literal, never a loopback,

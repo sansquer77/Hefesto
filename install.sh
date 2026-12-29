@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HEFESTO install script: 1) all-Docker  2) local build & run
+# ARTEX install script: 1) all-Docker  2) local build & run
 set -euo pipefail
 cd "$(cd "$(dirname "$0")" && pwd)"
 
@@ -20,7 +20,7 @@ json_str(){
 # sed_repl escapes $1 for the replacement side of s|...|...|: \, | and &.
 sed_repl(){ printf '%s' "$1" | sed 's/[\\|&]/\\&/g'; }
 
-# ── docker environment check ───────────────────
+# ── docker environment check / auto-install ───────────────────
 ensure_docker(){
   if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
     ok "docker and docker compose detected"; return
@@ -28,7 +28,13 @@ ensure_docker(){
   warn "docker / docker compose not detected"
   case "$(uname -s)" in
     Linux)
-      die "install Docker Engine and the Compose plugin from your distribution's trusted packages, then retry (https://docs.docker.com/engine/install/)" ;;
+      if [ "$(ask 'Install Docker automatically? (y/n)' y)" = y ]; then
+        curl -fsSL https://get.docker.com | sh
+        sudo usermod -aG docker "$USER" || true
+        ok "Docker installed (re-login required for the group change to take effect)"
+      else
+        die "please install docker yourself and retry"
+      fi ;;
     Darwin) die "on macOS please install Docker Desktop: https://www.docker.com/products/docker-desktop/" ;;
     *)      die "please install docker yourself and retry" ;;
   esac
@@ -52,7 +58,7 @@ install_docker(){
   info "building the image from this checkout and starting..."
   docker compose up -d --build
   ok "started → http://localhost:8787"
-  info "view logs: docker compose logs -f hefesto"
+  info "view logs: docker compose logs -f artex"
 }
 
 # ── 2) Local build & run ──────────────────────────────
@@ -64,16 +70,16 @@ install_local(){
     2)
       ensure_docker
       local pw; pw="$(ask 'Postgres password (press Enter for random)' "$(rand)")"
-      docker run -d --name hefesto-pg -p 5432:5432 \
-        -e POSTGRES_USER=hefesto -e POSTGRES_PASSWORD="$pw" -e POSTGRES_DB=hefesto \
-        -v hefesto-pg:/var/lib/postgresql/data postgres:16-alpine
-      DB_HOST=127.0.0.1 DB_PORT=5432 DB_USER=hefesto DB_PASS="$pw" DB_NAME=hefesto DB_SSL=disable ;;
+      docker run -d --name artex-pg -p 5432:5432 \
+        -e POSTGRES_USER=artex -e POSTGRES_PASSWORD="$pw" -e POSTGRES_DB=artex \
+        -v artex-pg:/var/lib/postgresql/data postgres:16-alpine
+      DB_HOST=127.0.0.1 DB_PORT=5432 DB_USER=artex DB_PASS="$pw" DB_NAME=artex DB_SSL=disable ;;
     *)
       DB_HOST="$(ask 'Database host' 127.0.0.1)"
       DB_PORT="$(ask 'Port' 5432)"
-      DB_USER="$(ask 'User' hefesto)"
+      DB_USER="$(ask 'User' artex)"
       DB_PASS="$(ask 'Password' '')"
-      DB_NAME="$(ask 'Database name' hefesto)"
+      DB_NAME="$(ask 'Database name' artex)"
       DB_SSL="$(ask 'sslmode (disable/require)' disable)" ;;
   esac
 
@@ -103,19 +109,19 @@ JSON
     ( cd web && npm ci && npm run build:static )
     rm -rf server/webui/dist && cp -r web/out server/webui/dist
     info "compiling embedded single binary..."
-    CGO_ENABLED=0 go build -tags embedui -trimpath -o hefesto ./cmd/hefesto
+    CGO_ENABLED=0 go build -tags embedui -trimpath -o artex ./cmd/artex
   else
     warn "npm not detected: building a backend WITHOUT the embedded frontend (run npm run dev separately for the frontend)"
-    CGO_ENABLED=0 go build -o hefesto ./cmd/hefesto
+    CGO_ENABLED=0 go build -o artex ./cmd/artex
   fi
-  ok "build complete → ./hefesto"
+  ok "build complete → ./artex"
 
   info "starting... (Ctrl-C to exit)"
-  ./hefesto
+  ./artex
 }
 
 echo "=============================="
-echo "  HEFESTO Install"
+echo "  ARTEX Install"
 echo "  1) All-Docker install"
 echo "  2) Run locally (go build)"
 echo "=============================="

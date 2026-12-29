@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/artex/db"
 )
 
 func TestTaskTemplateHTTPCRUD(t *testing.T) {
@@ -20,9 +20,7 @@ func TestTaskTemplateHTTPCRUD(t *testing.T) {
 		t.Skipf("postgres unavailable (%v) — skipping", err)
 	}
 	defer m.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	s := New(ctx, m, t.TempDir(), t.TempDir(), t.TempDir())
-	defer stopTestServer(t, s, cancel)
+	s := New(context.Background(), m, t.TempDir(), t.TempDir(), t.TempDir())
 	h := s.Handler()
 	token, err := signJWT(s.jwtKey)
 	if err != nil {
@@ -92,9 +90,7 @@ func TestConversationPatchReturnsPinState(t *testing.T) {
 		t.Skipf("postgres unavailable (%v) — skipping", err)
 	}
 	defer m.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	s := New(ctx, m, t.TempDir(), t.TempDir(), t.TempDir())
-	defer stopTestServer(t, s, cancel)
+	s := New(context.Background(), m, t.TempDir(), t.TempDir(), t.TempDir())
 	conversation, err := m.pg.CreateConversation("mainagent", "pin through http", nil)
 	if err != nil {
 		t.Fatal(err)

@@ -14,7 +14,7 @@ import { api } from "@/lib/api";
 import { statusMeta, toneClasses } from "@/lib/status";
 import type { NotificationChannel, NotificationDelivery } from "@/lib/types";
 
-// DeliveryList is the email delivery records table: filterable by channel and state, with manual retry for failed items.
+// DeliveryList is the delivery records table: filterable by channel and state, with manual retry for failed items.
 export function DeliveryList({ channels }: { channels: NotificationChannel[] }) {
   const [rows, setRows] = React.useState<NotificationDelivery[]>([]);
   const [total, setTotal] = React.useState(0);
@@ -137,7 +137,12 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
                       )}
                     </div>
                   </TableCell>
-                  <TableCell className="text-sm">{d.channel_name}</TableCell>
+                  <TableCell className="text-sm">
+                    {d.channel_name}
+                    {d.channel_kind !== "email" && (
+                      <span className="text-muted-foreground ml-1 text-xs">(unsupported)</span>
+                    )}
+                  </TableCell>
                   <TableCell>
                     <Badge variant="outline" className={toneClasses[statusMeta("delivery", d.state).tone]}>
                       {statusMeta("delivery", d.state).label}
@@ -147,7 +152,7 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
                   <TableCell className="text-muted-foreground max-w-md text-xs break-all">{d.last_error}</TableCell>
                   <TableCell>
                     {/* Only failed/skipped items get a retry button: re-sending a delivered one would duplicate the push. */}
-                    {(d.state === "failed" || d.state === "skipped") && (
+                    {d.channel_kind === "email" && (d.state === "failed" || d.state === "skipped") && (
                       <Button size="sm" variant="outline" onClick={() => retry(d.id)}>
                         <RotateCcwIcon /> Retry
                       </Button>

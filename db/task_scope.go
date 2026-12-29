@@ -4,19 +4,14 @@ import (
 	"database/sql"
 	"fmt"
 	"net"
-	"sort"
 	"strconv"
 	"strings"
 )
 
-// TaskScope is one row of a task's test scope — coverage scope, not enforced: it is
-// the coverage denominator and the filter for asset queries, and nothing blocks a
-// tool call outside it. Rows come from insertAssets / intent asset_ids (source='auto',
-// conservative, one per explicitly-inserted asset), from the add_task_scope tool
-// (source='agent': the goal targets the decomposer registers, or planner widening),
-// or from the operator (source='manual'). An auto row counts toward coverage only
-// under a declared domain or IP root (a non-auto root_domain/subdomain/ip/cidr row),
-// see declaredScopeFilter.
+// TaskScope is one row of a task's test scope — the coverage denominator and the
+// per-task authorization edge. Rows come either from insertAssets (source='auto',
+// conservative, one per explicitly-inserted asset) or from the add_task_scope tool
+// (source='agent', for company / domain / network / ICP / keyword scope).
 type TaskScope struct {
 	ID        int64  `json:"id"`
 	TaskID    int64  `json:"task_id"`
@@ -110,8 +105,6 @@ func (s *AssetStore) upsertTaskScope(ts TaskScope) error {
 // asset item (source='auto'). MUST be called only from insertAssets' top-level loop —
 // never from a db-layer side effect (linkHostAssets), so derived assets do not blindly expand the scope.
 // Rule: scope granularity follows the asset's own type. taskID<=0 → no-op.
-// The asset comes from target-derived content, so the row counts toward coverage and
-// list_untested_assets only under a declared domain or IP root (declaredScopeFilter).
 func (s *AssetStore) AddAutoScope(taskID int64, assetType, domain, rawURL, ip string) error {
 	if taskID <= 0 {
 		return nil
@@ -281,9 +274,8 @@ type CoverageByType struct {
 }
 
 // Coverage is a task's rough asset test coverage — a reference figure for the agent,
-// NOT a precise metric. Denominator = assets matching a declared task_scope row or an
-// auto row under a declared domain or IP root (declaredScopeFilter); Tested = those anchored to at
-// least one fact node in the exploration.
+// NOT a precise metric. Denominator = assets matching any active task_scope row;
+// Tested = those anchored to at least one fact node in the exploration.
 type Coverage struct {
 	Enabled     bool             `json:"enabled"`     // whether the asset coverage feature is on; when false the other fields are zero
 	ScopeRows   int              `json:"scope_rows"`  // 0 → scope not anchored
@@ -291,9 +283,6 @@ type Coverage struct {
 	Tested      int              `json:"tested"`      // tested (approximate)
 	Pct         *float64         `json:"pct"`         // coverage; null when the denominator is 0
 	ByType      []CoverageByType `json:"by_type"`     // total/tested per asset type
-	// Coverage ledger (entries, gaps, unexamined, findings_by_class, completeness),
-	// flattened into the same document; nil when the feature is off.
-	*CoverageLedger
 }
 
 // CoverageEnabled reports whether a task has the asset-coverage feature turned on
@@ -310,22 +299,6 @@ func (s *AssetStore) CoverageEnabled(taskID int64) bool {
 	return enabled
 }
 
-// declaredScopeFilter keeps a task_scope row ts in the coverage match only when it is
-// declared (source<>'auto': goal targets registered through add_task_scope, or manual
-// scope) or when it is an auto row under a domain or IP root the same task declared:
-// the same or a deeper domain of a declared root_domain/subdomain, or a net inside a
-// declared ip/cidr. A declared company, icp or keyword row is not a root here. Auto
-// rows come from target-derived content (insert_assets, intent asset_ids), so
-// anything else stays out of the coverage denominator and list_untested_assets.
-const declaredScopeFilter = `(ts.source <> 'auto' OR EXISTS (
-    SELECT 1 FROM task_scope d
-    WHERE d.task_id = ts.task_id AND d.source <> 'auto' AND (
-         (d.kind IN ('root_domain','subdomain') AND ts.domain IS NOT NULL
-          AND (ts.domain = d.domain OR right(ts.domain, length(d.domain)+1) = '.' || d.domain))
-      OR (d.kind IN ('ip','cidr') AND ts.net IS NOT NULL AND ts.net <<= d.net)
-    )
-  ))`
-
 // task_scope→assets match predicate, reused by the count / by-type / untested queries. $1=taskID.
 const covTargetCTE = `
 target AS (
@@ -341,7 +314,7 @@ target AS (
          lower(regexp_replace(COALESCE(a.icp,''), '[[:space:]]+', '', 'g')) = ts.value
          OR lower(regexp_replace(COALESCE(a.app_icp,''), '[[:space:]]+', '', 'g')) = ts.value
        ))
-  ) AND ` + declaredScopeFilter + `
+  )
 ),
 tested AS (
   SELECT DISTINCT ea.asset_id
@@ -535,44 +508,16 @@ ORDER BY a.id`, taskID)
 			}
 		}
 	}
-	// One query for every missing root instead of one per root.
-	roots := make([]string, 0, len(missingRoots))
 	for root := range missingRoots {
-		roots = append(roots, root)
-	}
-	sort.Strings(roots)
-	type rootRow struct{ id, companyID int64 }
-	rootRows := map[string]rootRow{}
-	if len(roots) > 0 {
-		rrows, err := s.db.Query(`SELECT domain, id, COALESCE(company_id,0) FROM assets
-WHERE type='root_domain' AND domain=ANY($1::text[]) ORDER BY id`, roots)
-		if err != nil {
-			return nil, err
-		}
-		for rrows.Next() {
-			var domain string
-			var r rootRow
-			if err := rrows.Scan(&domain, &r.id, &r.companyID); err != nil {
-				rrows.Close()
-				return nil, err
-			}
-			if _, ok := rootRows[domain]; !ok {
-				rootRows[domain] = r
-			}
-		}
-		err = rrows.Err()
-		rrows.Close()
-		if err != nil {
-			return nil, err
-		}
-	}
-	for _, root := range roots {
+		var id, companyID int64
+		err := s.db.QueryRow(`SELECT id, COALESCE(company_id,0) FROM assets
+WHERE type='root_domain' AND domain=$1 LIMIT 1`, root).Scan(&id, &companyID)
 		var node CoverageGraphNode
-		if r, ok := rootRows[root]; ok && r.id > 0 {
-			node = CoverageGraphNode{Key: assetKey(r.id), Kind: "root_domain", AssetID: r.id,
-				CompanyID: r.companyID, Domain: root, Label: root}
-			if r.companyID > 0 {
-				companyIDs[r.companyID] = true
+		if err == nil && id > 0 {
+			node = CoverageGraphNode{Key: assetKey(id), Kind: "root_domain", AssetID: id,
+				CompanyID: companyID, Domain: root, Label: root}
+			if companyID > 0 {
+				companyIDs[companyID] = true
 			}
 		} else {
 			node = CoverageGraphNode{Key: "r:" + root, Kind: "root_domain", Domain: root, Label: root}
@@ -581,34 +526,18 @@ WHERE type='root_domain' AND domain=ANY($1::text[]) ORDER BY id`, roots)
 		rootByDomain[root] = node.Key
 	}
 
-	// Company nodes for every referenced company id — always gray context. One
-	// query for all of them; an id with no company row gets no node.
-	ids := make([]int64, 0, len(companyIDs))
+	// Company nodes for every referenced company id — always gray context.
 	for id := range companyIDs {
-		if _, ok := byKey[companyKey(id)]; !ok {
-			ids = append(ids, id)
+		key := companyKey(id)
+		if _, ok := byKey[key]; ok {
+			continue
 		}
-	}
-	if len(ids) > 0 {
-		crows, err := s.db.Query(`SELECT id, name FROM companies WHERE id=ANY($1::bigint[]) ORDER BY id`, ids)
-		if err != nil {
-			return nil, err
+		var name string
+		if err := s.db.QueryRow(`SELECT name FROM companies WHERE id=$1`, id).Scan(&name); err != nil {
+			continue
 		}
-		for crows.Next() {
-			var id int64
-			var name string
-			if err := crows.Scan(&id, &name); err != nil {
-				crows.Close()
-				return nil, err
-			}
-			add(CoverageGraphNode{Key: companyKey(id), Kind: "company", CompanyID: id,
-				Label: name, AssetID: 0})
-		}
-		err = crows.Err()
-		crows.Close()
-		if err != nil {
-			return nil, err
-		}
+		add(CoverageGraphNode{Key: key, Kind: "company", CompanyID: id,
+			Label: name, AssetID: 0})
 	}
 
 	// Derived containment edges (only when the parent node exists).

@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/Autumn-27/hefesto/notify"
 )
 
 // This file is the claiming and state-transition layer for delivery jobs.
@@ -35,12 +33,11 @@ const MaxNotifyAttempts = 3
 // The reason it exists is resources: if a digest period sweeps up tens of thousands of
 // findings (entirely possible — one full scan can do it), an unbounded claim would read
 // every row into memory, render one overlong message, and have most of it cut off by the
-// channel's length limit — wasting memory and **silently losing** the truncated findings.
-// With a bound, the overflow stays in the database as the next batch and goes out naturally
-// in the next period; nothing is lost.
+// email, creating a large in-memory body and a slow SMTP session. With a bound,
+// the overflow stays in the database as the next batch; nothing is lost.
 //
-// Why 500: it keeps a digest bounded in memory while leaving the full event set
-// available for later delivery rounds.
+// 500 bounds the size and duration of one email digest while leaving large backlogs
+// eligible for subsequent batches.
 const MaxDigestBatchSize = 500
 
 // NotificationDelivery is one delivery job, including the channel config and event
@@ -97,11 +94,6 @@ func scanNotificationDelivery(sc interface{ Scan(...any) error }) (*Notification
 		&channel.ID, &channel.Name, &channel.Kind, &chEnabled, &channel.Config, &channel.Mode, &channel.Filter, &channel.RatePerMin); err != nil {
 		return nil, err
 	}
-	cfg, err := openSecret(colNotifConfig, string(channel.Config))
-	if err != nil {
-		return nil, err
-	}
-	channel.Config = json.RawMessage(cfg)
 	dl.LastError = lastErr.String
 	if batchID.Valid {
 		dl.BatchID = &batchID.Int64
@@ -331,30 +323,6 @@ WHERE id IN (`+ph+`)`,
 	return err
 }
 
-// DeferDeliveries returns a batch of deliveries to pending, immediately claimable again,
-// and **revokes the attempt counted at claim time**.
-//
-// There is exactly one use case: when a digest message is segmented by the channel's length
-// limit, the entries that did not fit into the current segment stay for the next batch.
-// That is not a failure, so it must not consume retry budget — attempts was optimistically
-// +1 at claim time and must be decremented back here. Otherwise a 500-entry backlog would
-// be cut into 25 segments of 20, and the tail entries would be judged failed by
-// MaxNotifyAttempts at segment 3 without ever having errored.
-//
-// GREATEST(...,0) covers the case of "someone manually resent and zeroed attempts before
-// this ran", keeping the counter from going negative.
-func (d *DB) DeferDeliveries(ctx context.Context, ids []int64, reason string) error {
-	ph, args := placeholders(3, ids)
-	if len(args) == 0 {
-		return nil
-	}
-	_, err := d.ExecContext(ctx, `UPDATE notification_deliveries
-SET state=$1, attempts=GREATEST(attempts-1, 0), next_attempt_at=now(), last_error=$2
-WHERE id IN (`+ph+`)`,
-		append([]any{NotifyStatePending, truncateNotifyError(reason)}, args...)...)
-	return err
-}
-
 // FailDeliveries marks a batch of deliveries as permanently failed, awaiting manual resend in the delivery history.
 func (d *DB) FailDeliveries(ctx context.Context, ids []int64, errMsg string) error {
 	// Placeholders start at $3: $1 is state, $2 is last_error.
@@ -392,8 +360,8 @@ type NotificationDeliveryFilter struct {
 }
 
 func (f NotificationDeliveryFilter) where() (string, []any) {
-	var conds = []string{"c.kind=$1"}
-	var args = []any{notify.KindEmail}
+	var conds []string
+	var args []any
 	if f.ChannelID > 0 {
 		args = append(args, f.ChannelID)
 		conds = append(conds, fmt.Sprintf("d.channel_id=$%d", len(args)))
@@ -424,8 +392,7 @@ func (d *DB) ListNotificationDeliveries(ctx context.Context, f NotificationDeliv
 
 	var total int
 	if err := d.QueryRowContext(ctx, `SELECT count(*) FROM notification_deliveries d
-JOIN notification_events e ON e.id = d.event_id
-JOIN notification_channels c ON c.id = d.channel_id`+where, args...).Scan(&total); err != nil {
+JOIN notification_events e ON e.id = d.event_id`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
@@ -448,7 +415,8 @@ JOIN notification_channels c ON c.id = d.channel_id`+where, args...).Scan(&total
 }
 
 // truncateNotifyError truncates an error message to the length the column accepts.
-// SMTP errors can be long; not truncating would bloat the history list payload.
+// Channel response bodies can be very long (especially when an SMTP relay returns a
+// self-hosted service); not truncating would bloat the history list payload.
 func truncateNotifyError(msg string) string {
 	const max = 500
 	if len(msg) <= max {

@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/Autumn-27/hefesto/db"
+	"github.com/Autumn-27/artex/db"
 	actool "github.com/Autumn-27/norma/tool"
 )
 

@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"sync"
 
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -42,7 +41,7 @@ type ToolSeed struct {
 // "bind to whom" trade-off, and most of their documentation lives in Prompt() (this
 // table only covers Description(), which would create misleading half-coverage).
 // Not seeded → no DB row → ToolResolve passes them through untouched, behavior
-// identical to before. Only hefesto's own domain tools enter the table as manageable.
+// identical to before. Only artex's own domain tools enter the table as manageable.
 func builtinToolsByAgent() map[string][]actool.CoreTool {
 	ts := NewToolSet(nil, "")
 	return map[string][]actool.CoreTool{
@@ -122,34 +121,13 @@ func BuiltinToolSeeds() []ToolSeed {
 	return out
 }
 
-// ToolResolveFunc is the ToolResolve hook. If set, it post-processes an agent's
-// fully-assembled tool list against
+// ToolResolve, if set, post-processes an agent's fully-assembled tool list against
 // the DB tools table: it drops tools not bound to this agent (or globally disabled)
 // and wraps the rest so the model sees the DB-overridden description/schema and
 // default inputs get injected. Tools with no matching DB row (MCP/skill/host tools
 // like traffic) pass through untouched. nil = tools unchanged. Wired in
 // server/assembly.go.
-type ToolResolveFunc func(ctx context.Context, agentKey string, tools []actool.CoreTool) []actool.CoreTool
-
-// Guarded like toolAugment: wiring can run while tasks assemble tools.
-var (
-	toolResolveMu sync.RWMutex
-	toolResolve   ToolResolveFunc
-)
-
-// SetToolResolve installs (or, with nil, removes) the ToolResolve hook.
-func SetToolResolve(f ToolResolveFunc) {
-	toolResolveMu.Lock()
-	toolResolve = f
-	toolResolveMu.Unlock()
-}
-
-// ToolResolve returns the current ToolResolve hook, or nil when none is set.
-func ToolResolve() ToolResolveFunc {
-	toolResolveMu.RLock()
-	defer toolResolveMu.RUnlock()
-	return toolResolve
-}
+var ToolResolve func(ctx context.Context, agentKey string, tools []actool.CoreTool) []actool.CoreTool
 
 // DecorateTool wraps t so Description()/InputSchema() report the DB overrides and
 // Call() injects scalar parameter defaults (from schema's "default" props) whenever

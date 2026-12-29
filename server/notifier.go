@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/hefesto/db"
-	"github.com/Autumn-27/hefesto/notify"
+	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/notify"
 )
 
 // Global setting keys (stored in the settings key-value table, no dedicated table needed).
@@ -21,7 +21,7 @@ const (
 	// the feature — the real enable condition is "whether any channel is configured".
 	settingNotifyEnabled = "notify_enabled"
 	// settingNotifyPublicBaseURL is the externally reachable address used to build
-	// detail back-links for vulnerabilities (e.g. https://hefesto.example.com). If left
+	// detail back-links for vulnerabilities (e.g. https://artex.example.com). If left
 	// empty, messages carry no back-link button. There is no reusable external-address
 	// setting in the project, so a new one is added here.
 	settingNotifyPublicBaseURL = "notify_public_base_url"
@@ -38,7 +38,7 @@ const (
 const (
 	// notifyTick is the delivery engine's polling interval. 3 seconds is the upper
 	// bound of this engine's realtimeness, and also the main source of latency
-	// between "vulnerability persisted" and "message arrives at the IM".
+	// between "vulnerability persisted" and "email is accepted by SMTP".
 	notifyTick = 3 * time.Second
 	// notifyLease is the lease duration when claiming deliveries. It must be
 	// significantly longer than the worst-case duration of a single delivery
@@ -166,7 +166,7 @@ func (n *Notifier) step(ctx context.Context) {
 		if !ch.IsEnabled() {
 			continue
 		}
-		// The token bucket is metered in **messages** (equivalent to HTTP requests),
+		// The token bucket is metered in **email messages**,
 		// not vulnerabilities. In realtime mode the two are the same (one message per
 		// vulnerability); in digest mode a whole batch of vulnerabilities becomes one
 		// message, so it consumes only one token.
@@ -198,7 +198,7 @@ func (n *Notifier) step(ctx context.Context) {
 // this is a separate function:
 //
 //   - tokens is the number of messages. A batch of vulnerabilities becomes one
-//     message and one HTTP request, so it is always 1. rate_per_min therefore
+//     email message, so it is always 1. rate_per_min therefore
 //     still applies to digests (at most this many digest messages per minute).
 //   - claimLimit is how many vulnerabilities a batch may hold at most. It is
 //     bounded only by memory and is unrelated to the request budget.
@@ -303,49 +303,18 @@ func (n *Notifier) stepDigest(ctx context.Context, ch *db.NotificationChannel, a
 // retry — a digest message is one message, and resending part of it would corrupt
 // the batch semantics.
 //
-// The only exception is **segmentation caused by the channel's length limit**: if
-// the channel reports that only the first K entries actually fit, then from entry
-// K+1 onward must be left for the next batch instead of being marked succeeded
-// along with the rest. Otherwise the truncated vulnerabilities would be neither
-// in the message nor in the failure list — they would disappear entirely.
+// Email sends a complete batch as one SMTP message, so success marks every
+// delivery in the batch sent and failure retries or fails the whole batch.
 func (n *Notifier) send(ctx context.Context, channel notify.Channel, cfg map[string]any, msg notify.Message, deliveries []*db.NotificationDelivery) {
-	// Cap the duration of a single delivery so one stuck channel cannot hold up
-	// all remaining channels in this round.
+	// Cap the duration of a send so a stuck SMTP server cannot hold up the loop.
 	sendCtx, cancel := context.WithTimeout(ctx, notifySendTimeout)
 	defer cancel()
-	delivered, err := channel.Send(sendCtx, cfg, msg)
-	if err == nil && delivered > 0 {
-		if delivered > len(deliveries) {
-			// The channel cannot possibly report more delivered entries than there
-			// are deliveries; if it does, the render layer miscounted. Treat it as
-			// fully delivered and record the problem — better than corrupting the
-			// records.
-			log.Printf("[notify] channel reported %d delivered entries, more than the %d deliveries channel=%s; treating as fully delivered",
-				delivered, len(deliveries), channel.Kind())
-			delivered = len(deliveries)
-		}
-		sent, rest := deliveries[:delivered], deliveries[delivered:]
-		if err := n.pg.MarkDeliveriesSent(ctx, deliveryIDs(sent)); err != nil {
-			log.Printf("[notify] failed to mark as sent channel=%s ids=%v: %v", channel.Kind(), deliveryIDs(sent), err)
-		}
-		if len(rest) > 0 {
-			// This message has reached the channel's length limit: the remainder
-			// re-queues immediately and the next tick continues sending. Use
-			// DeferDeliveries rather than RescheduleDeliveries — this is not a
-			// failure and must not consume the retry budget (claiming already
-			// optimistically incremented attempts by +1, which this will undo).
-			if err := n.pg.DeferDeliveries(ctx, deliveryIDs(rest),
-				fmt.Sprintf("this message reached the channel length limit; only the first %d entries were delivered, the rest are left for the next batch", delivered)); err != nil {
-				log.Printf("[notify] failed to queue segmented continuation channel=%s ids=%v: %v", channel.Kind(), deliveryIDs(rest), err)
-			}
+	err := channel.Send(sendCtx, cfg, msg)
+	if err == nil {
+		if err := n.pg.MarkDeliveriesSent(ctx, deliveryIDs(deliveries)); err != nil {
+			log.Printf("[notify] failed to mark as sent channel=%s ids=%v: %v", channel.Kind(), deliveryIDs(deliveries), err)
 		}
 		return
-	}
-	if err == nil {
-		// The channel neither reported an error nor said how many entries were
-		// delivered. Treat it as a failure (with backoff), so this delivery is not
-		// repeatedly claimed yet never marked.
-		err = fmt.Errorf("channel did not report a delivered count (delivered=%d)", delivered)
 	}
 
 	// Failure handling is decided **per delivery**, not by the maximum attempt
@@ -521,7 +490,7 @@ func (n *Notifier) itemFor(ctx context.Context, snap notify.Snapshot, baseURL st
 // takeTokens takes **at most want** tokens from the channel's token bucket and
 // returns the number actually taken.
 //
-// One token = one message (one HTTP request). In realtime mode the caller passes
+// One token = one email message. In realtime mode the caller passes
 // as many as it needs; in digest mode a whole batch of vulnerabilities sends only
 // one message, so pass 1.
 //

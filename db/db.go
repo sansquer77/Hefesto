@@ -1,15 +1,6 @@
-// Package db is the PostgreSQL data source for HEFESTO (replacing the old graph
+// Package db is the PostgreSQL data source for ARTEX (replacing the old graph
 // single-file SQLite). It opens the connection, applies the schema, and seeds
 // the built-in agents and variable catalog.
-//
-// Schema changes:
-//   - schema.sql remains the idempotent base, executed on every startup.
-//   - Any new DDL goes in a numbered migration, migrations/NNNN_slug.sql.
-//     Open applies pending migrations once, in version order, and records
-//     each in schema_migrations with the SHA-256 of its file.
-//   - A published migration is never edited: Open refuses to start when an
-//     applied migration's checksum no longer matches its file. Fix forward
-//     with a new migration instead.
 package db
 
 import (
@@ -18,13 +9,12 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/url"
 	"os"
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/hefesto/config"
+	"github.com/Autumn-27/artex/config"
 	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib" // pgx database/sql driver ("pgx")
 )
@@ -101,21 +91,21 @@ func coordinateWithSchemaMigration(tx *sql.Tx) error {
 }
 
 // DSN resolves the PostgreSQL connection string and reports where it came from.
-// Precedence: env HEFESTO_PG_DSN > config file (config.json). There is no
+// Precedence: env ARTEX_PG_DSN > config file (config.json). There is no
 // built-in default — it errors if neither source is configured.
 func DSN() (dsn, source string, err error) {
 	return config.PostgresDSN()
 }
 
-// SuffixTestDatabase rewrites the HEFESTO_PG_DSN environment variable so its
-// database name carries the given suffix (hefesto -> hefesto_agent). Called from
+// SuffixTestDatabase rewrites the ARTEX_PG_DSN environment variable so its
+// database name carries the given suffix (artex -> artex_agent). Called from
 // package TestMain functions so every go test package runs against its own
 // database: parallel package processes then cannot contend on the same tables
-// (the under-load deadlock family, #80). No-op when HEFESTO_PG_DSN is unset —
+// (the under-load deadlock family, #80). No-op when ARTEX_PG_DSN is unset —
 // config-file and production paths are untouched. Open creates the suffixed
 // database automatically (ensureDatabase).
 func SuffixTestDatabase(suffix string) {
-	v := strings.TrimSpace(os.Getenv("HEFESTO_PG_DSN"))
+	v := strings.TrimSpace(os.Getenv("ARTEX_PG_DSN"))
 	if v == "" {
 		return
 	}
@@ -124,7 +114,7 @@ func SuffixTestDatabase(suffix string) {
 		return
 	}
 	u.Path = "/" + strings.TrimPrefix(u.Path, "/") + "_" + suffix
-	_ = os.Setenv("HEFESTO_PG_DSN", u.String())
+	_ = os.Setenv("ARTEX_PG_DSN", u.String())
 }
 
 // DB wraps the shared *sql.DB. PG handles its own connection pool + concurrency
@@ -163,15 +153,8 @@ func ensureDatabase(dsn string) error {
 	return nil
 }
 
-// Open connects, applies the schema (idempotent) and the embedded versioned
-// migrations, and seeds builtin rows.
+// Open connects, applies the schema (idempotent), and seeds builtin rows.
 func Open(dsn string) (*DB, error) {
-	return openWithMigrations(dsn, migrationsFS())
-}
-
-// openWithMigrations is Open with the migration set as a parameter, so tests
-// can pass an fstest.MapFS.
-func openWithMigrations(dsn string, migrations fs.FS) (*DB, error) {
 	if err := ensureDatabase(dsn); err != nil {
 		return nil, err
 	}
@@ -203,11 +186,6 @@ func openWithMigrations(dsn string, migrations fs.FS) (*DB, error) {
 	err = withSchemaMigrationLock(context.Background(), sqlDB, func(conn *sql.Conn) error {
 		if err := applySchemaWithRetry(context.Background(), conn, time.Sleep); err != nil {
 			return fmt.Errorf("apply schema: %w", err)
-		}
-		// Runs on conn, the lock holder; it must not call EnsureLLM*Table,
-		// whose own lock request would wait on conn forever.
-		if err := applyMigrations(context.Background(), conn, migrations); err != nil {
-			return fmt.Errorf("apply migrations: %w", err)
 		}
 		if err := d.seedBuiltins(); err != nil {
 			return fmt.Errorf("seed builtins: %w", err)

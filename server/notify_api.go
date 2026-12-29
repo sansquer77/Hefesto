@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/hefesto/db"
-	"github.com/Autumn-27/hefesto/notify"
+	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/notify"
 )
 
 // This file is the HTTP API for the notification delivery feature. All routes are
@@ -278,18 +278,15 @@ func (s *Server) notifyUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		notifyChannelLookupErr(w, err)
 		return
 	}
-	if current.Kind != notify.KindEmail {
-		writeErr(w, http.StatusGone, "this notification channel type is no longer supported; create an email channel")
-		return
-	}
 	var req notifyChannelRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, "request body is not valid JSON: "+err.Error())
 		return
 	}
 
-	// kind may be changed, but changing the type means the whole set of credential
-	// fields is replaced and cannot be merged with the old config.
+	// Legacy channel kinds may remain in an existing database after the supported
+	// set was narrowed to email. They cannot be edited in place, but an explicit
+	// conversion to email is allowed and starts from a fresh config.
 	kind := current.Kind
 	if req.Kind != nil {
 		if !notify.ValidKind(*req.Kind) {
@@ -298,7 +295,11 @@ func (s *Server) notifyUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		}
 		kind = *req.Kind
 	}
-	channel, _ := notify.Get(kind)
+	channel, supported := notify.Get(kind)
+	if !supported {
+		writeErr(w, 400, fmt.Sprintf("channel type %q is no longer supported; delete it or convert it to email", kind))
+		return
+	}
 
 	var stored map[string]any
 	if kind == current.Kind {
@@ -454,10 +455,8 @@ func (s *Server) notifyTestChannel(w http.ResponseWriter, r *http.Request) {
 	limits := notifyLimits(pg)
 	msg.Limits = &limits
 	start := time.Now()
-	// The test message is a single entry, so the delivered count is not needed
-	// here (for a single message the channel length limit falls back to
-	// truncation; no segmentation is involved).
-	if _, err := channel.Send(r.Context(), cfg, msg); err != nil {
+	// The test message is sent through the configured SMTP channel.
+	if err := channel.Send(r.Context(), cfg, msg); err != nil {
 		// Return the channel's raw error to the user as-is — it is their only clue
 		// when debugging the configuration.
 		writeErr(w, 502, err.Error())
@@ -479,8 +478,8 @@ func notifyTestMessage(baseURL string) notify.Message {
 			Name:      "Test message · channel configuration OK",
 			VulnClass: "Connectivity test",
 			Severity:  "low",
-			Summary:   "This is a test message for an HEFESTO notification channel; receiving it means the channel is configured correctly.",
-			Assets:    []string{"hefesto.example.com"},
+			Summary:   "This is a test message for an ARTEX notification channel; receiving it means the channel is configured correctly.",
+			Assets:    []string{"artex.example.com"},
 			DetailURL: baseURL,
 		}},
 		HomeURL: baseURL,

@@ -25,7 +25,6 @@ import {
   KIND_LABEL,
   parseIDs,
   parseKeywords,
-  parseKV,
   SEVERITY_OPTIONS,
 } from "./_components/channel-fields";
 import { ConfigField, FilterSummary } from "./_components/channel-form";
@@ -158,10 +157,6 @@ export default function NotifyPage() {
         out[d.key] = Number.isFinite(n) && n > 0 ? n : 0;
         continue;
       }
-      if (d.kind === "kv") {
-        out[d.key] = parseKV(String(raw ?? ""));
-        continue;
-      }
       if (d.kind === "list") {
         out[d.key] = String(raw ?? "")
           .split(/[\s,]+/)
@@ -186,6 +181,10 @@ export default function NotifyPage() {
   }
 
   async function saveForm() {
+    if (form.kind !== "email") {
+      toast.error("Only email / SMTP notification channels are supported");
+      return;
+    }
     if (!form.name.trim()) {
       toast.error("Please fill in a channel name");
       return;
@@ -219,11 +218,11 @@ export default function NotifyPage() {
   }
 
   async function testChannel() {
-    if (!editing) return;
+    if (!editing || editing.kind !== "email") return;
     setTesting(true);
     try {
       const r = await api.notifyTestChannel(editing.id);
-      toast.success(`Test message sent (${r.latency_ms} ms); check the group to confirm`);
+      toast.success(`Test email sent (${r.latency_ms} ms); check the recipient mailbox`);
     } catch (e) {
       // The backend relays the raw error returned by the channel verbatim — the only clue for debugging the config — so show it as-is.
       toast.error("Test failed: " + (e as Error).message, { duration: 12000 });
@@ -244,6 +243,7 @@ export default function NotifyPage() {
   }
 
   async function toggleEnabled(ch: NotificationChannel) {
+    if (ch.kind !== "email") return;
     try {
       await api.notifyUpdateChannel(ch.id, { enabled: !ch.enabled });
       load();
@@ -303,7 +303,7 @@ export default function NotifyPage() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Notifications</h1>
           <p className="text-muted-foreground text-sm">
-            Push findings by email · each channel has its own delivery timing and filter rules
+            Send finding notifications through configured email / SMTP channels.
           </p>
         </div>
         {meta && (
@@ -346,7 +346,7 @@ export default function NotifyPage() {
             <Label htmlFor="n-base">Link-back URL</Label>
             <Input
               id="n-base"
-              placeholder="https://hefesto.example.com"
+              placeholder="https://artex.example.com"
               value={baseURL}
               onChange={(e) => setBaseURL(e.target.value)}
             />
@@ -427,8 +427,12 @@ export default function NotifyPage() {
             {channels.map((ch) => (
               <Card
                 key={ch.id}
-                onClick={() => openEdit(ch)}
-                className="hover:border-primary/60 cursor-pointer gap-3 transition hover:shadow-sm"
+                onClick={ch.kind === "email" ? () => openEdit(ch) : undefined}
+                className={
+                  ch.kind === "email"
+                    ? "hover:border-primary/60 cursor-pointer gap-3 transition hover:shadow-sm"
+                    : "gap-3"
+                }
               >
                 <CardHeader>
                   <div className="flex items-center gap-2">
@@ -441,6 +445,7 @@ export default function NotifyPage() {
                     <div className="ml-auto flex items-center gap-2">
                       <Switch
                         checked={ch.enabled}
+                        disabled={ch.kind !== "email"}
                         onCheckedChange={() => toggleEnabled(ch)}
                         onClick={(e) => e.stopPropagation()}
                         aria-label="Enable"
@@ -463,11 +468,18 @@ export default function NotifyPage() {
                 </CardHeader>
                 <CardContent className="grid gap-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="outline">{KIND_LABEL[ch.kind] ?? ch.kind}</Badge>
+                    <Badge variant="outline">
+                      {KIND_LABEL[ch.kind] ?? `Unsupported: ${ch.kind}`}
+                    </Badge>
                     <Badge variant="outline">{ch.mode === "digest" ? "Digest" : "Realtime"}</Badge>
                     {!ch.enabled && <Badge variant="outline">Disabled</Badge>}
                   </div>
                   <FilterSummary filter={ch.filter} />
+                  {ch.kind !== "email" && (
+                    <p className="text-muted-foreground text-xs">
+                      This saved channel type is no longer supported. Delete it and add an email / SMTP channel.
+                    </p>
+                  )}
                 </CardContent>
               </Card>
             ))}
@@ -523,7 +535,7 @@ export default function NotifyPage() {
                 <Label htmlFor="n-name">Channel name</Label>
                 <Input
                   id="n-name"
-                  placeholder="Incident response group / Daily broadcast group"
+                  placeholder="Security notifications"
                   value={form.name}
                   onChange={(e) => setF({ name: e.target.value })}
                 />
