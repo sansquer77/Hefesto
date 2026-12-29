@@ -1,5 +1,5 @@
 #!/bin/sh
-# ARTEX supervisor start script (Linux / macOS / Docker ENTRYPOINT)
+# Hefesto supervisor start script (Linux / macOS / Docker ENTRYPOINT)
 #
 # Usage:
 #   ./start.sh                       run in the foreground (Ctrl-C to stop)
@@ -15,7 +15,7 @@ set -u
 cd "$(dirname "$0")" || exit 1
 
 BIN=./artex
-[ -x "$BIN" ] || { echo "[artex] executable $BIN not found" >&2; exit 1; }
+[ -x "$BIN" ] || { echo "[Hefesto] executable $BIN not found" >&2; exit 1; }
 
 MAX_DELAY=60
 
@@ -51,17 +51,17 @@ while :; do
 	child=0
 
 	if [ "$stopping" -eq 1 ]; then
-		echo "[artex] stopped"
+		echo "[Hefesto] stopped"
 		exit 0
 	fi
 
 	case "$code" in
 		0)
-			echo "[artex] exited normally"
+			echo "[Hefesto] exited normally"
 			exit 0
 			;;
 		*)
-			echo "[artex] abnormal exit (code=$code), restarting in ${delay}s" >&2
+			echo "[Hefesto] abnormal exit (code=$code), restarting in ${delay}s" >&2
 			sleep "$delay"
 			delay=$((delay * 2))
 			[ "$delay" -gt "$MAX_DELAY" ] && delay=$MAX_DELAY

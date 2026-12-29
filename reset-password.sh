@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # =============================================================================
-# ARTEX admin password reset script
+# Hefesto admin password reset script
 #
-# The login username is fixed as ARTEX; the password is stored as a bcrypt hash in
+# The login username is fixed as Hefesto; the password is stored as a bcrypt hash in
 # the auth.password_hash key of the settings table. This script uses pgcrypto to
 # generate the bcrypt hash in-database — compatible with the backend (x/crypto/bcrypt).
 #
@@ -124,7 +124,7 @@ info "deployment mode: $MODE"
 
 # ---- Collect the new password -------------------------------------------------
 if [[ -z "$NEWPASS" ]]; then
-  read -r -s -p "Enter new password (username is fixed as ARTEX): " NEWPASS; echo >&2
+  read -r -s -p "Enter new password (username is fixed as Hefesto): " NEWPASS; echo >&2
   [[ -n "$NEWPASS" ]] || die "password cannot be empty"
   read -r -s -p "Enter again to confirm: " NEWPASS2; echo >&2
   [[ "$NEWPASS" == "$NEWPASS2" ]] || die "the two entries do not match"
@@ -182,7 +182,7 @@ if [[ "$MODE" == "local" ]]; then
 
   info "target database: $target"
   if [[ "$ASSUME_YES" -ne 1 ]]; then
-    read -r -p "Reset the ARTEX password in this database? [y/N] " ans
+    read -r -p "Reset the Hefesto admin password in this database? [y/N] " ans
     [[ "$ans" == "y" || "$ans" == "Y" ]] || die "cancelled"
   fi
 
@@ -216,7 +216,7 @@ else
 
   info "target: psql -U $DUSER -d $DNAME inside container $CONTAINER (exec=$EXEC_KIND)"
   if [[ "$ASSUME_YES" -ne 1 ]]; then
-    read -r -p "Reset the ARTEX password in this container database? [y/N] " ans
+    read -r -p "Reset the Hefesto admin password in this container database? [y/N] " ans
     [[ "$ans" == "y" || "$ans" == "Y" ]] || die "cancelled"
   fi
 
@@ -236,4 +236,4 @@ else
 fi
 
 unset ARTEX_RESET_NEWPASS
-echo "✓ ARTEX admin password has been reset. Log in with username ARTEX + the new password (no service restart needed)."
+  echo "✓ Hefesto admin password has been reset. Log in with username Hefesto + the new password (no service restart needed)."

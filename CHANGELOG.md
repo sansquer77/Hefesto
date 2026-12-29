@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+- **Hefesto identity**: update the product-facing name and logo while retaining the existing Go module path, environment keys, storage identifiers, and upstream attribution.
 - **Notification channels restricted to email/SMTP**: removed Telegram, generic webhook, DingTalk, Feishu, and WeCom adapters and settings. Existing records for removed kinds are no longer sendable; the UI identifies them as unsupported so they can be deleted.
 
 ## [0.6.0] - 2026-11-12

@@ -37,7 +37,7 @@ import (
 // Defaults to "dev" for local builds. Exposed to the frontend via GET /api/health.
 var BuildVersion = "dev"
 
-// Server exposes the ARTEX backend over a JSON HTTP API for the shadcn/ui
+// Server exposes the Hefesto backend over a JSON HTTP API for the shadcn/ui
 // frontend.
 type Server struct {
 	m      *Manager
@@ -991,7 +991,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "service": "artex", "version": BuildVersion})
+	writeJSON(w, 200, map[string]any{"ok": true, "service": "hefesto", "version": BuildVersion})
 }
 
 func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
@@ -2315,7 +2315,7 @@ func (s *Server) findingsExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stage, err := os.MkdirTemp("", "artex-finding-export-")
+	stage, err := os.MkdirTemp("", "hefesto-finding-export-")
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -2334,10 +2334,10 @@ func (s *Server) findingsExport(w http.ResponseWriter, r *http.Request) {
 
 	switch format {
 	case "md-single":
-		setDownload("text/markdown; charset=utf-8", "findings-"+stamp+".md")
+		setDownload("text/markdown; charset=utf-8", "hefesto-findings-"+stamp+".md")
 		_, _ = w.Write([]byte(report.FindingsMarkdown(fs, now)))
 	case "md-zip":
-		path := filepath.Join(stage, "findings.zip")
+		path := filepath.Join(stage, "hefesto-findings.zip")
 		if err := buildFindingsEvidenceZip(path, fs, stage, now); err != nil {
 			writeErr(w, 500, err.Error())
 			return
@@ -2348,10 +2348,10 @@ func (s *Server) findingsExport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer file.Close()
-		setDownload("application/zip", "findings-"+stamp+".zip")
-		http.ServeContent(w, r, "findings.zip", now, file)
+		setDownload("application/zip", "hefesto-findings-"+stamp+".zip")
+		http.ServeContent(w, r, "hefesto-findings.zip", now, file)
 	case "csv":
-		setDownload("text/csv; charset=utf-8", "findings-"+stamp+".csv")
+		setDownload("text/csv; charset=utf-8", "hefesto-findings-"+stamp+".csv")
 		_, _ = w.Write(report.FindingsCSV(fs))
 	case "json":
 		assets := s.resolveFindingAssets(fs)
@@ -2363,7 +2363,7 @@ func (s *Server) findingsExport(w http.ResponseWriter, r *http.Request) {
 			}
 			out = append(out, findingFromDB(f, assets))
 		}
-		setDownload("application/json; charset=utf-8", "findings-"+stamp+".json")
+		setDownload("application/json; charset=utf-8", "hefesto-findings-"+stamp+".json")
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(out)

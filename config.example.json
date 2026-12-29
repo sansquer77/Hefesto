@@ -1,5 +1,5 @@
 {
-  "_comment": "Copy as config.json (or point elsewhere with the ARTEX_CONFIG environment variable). This file only carries database and skill_dir; LLM and other settings come from environment variables or in-app settings, not this file.",
+  "_comment": "Copy as config.json (or point elsewhere with the ARTEX_CONFIG environment variable). Hefesto reads the database and skill_dir here; LLM and other settings come from environment variables or in-app settings.",
 
   "_comment_database": "PostgreSQL connection. Precedence: environment variable ARTEX_PG_DSN > database in this file. Two ways, pick one: (A) fill in the component fields below; (B) fill only database.dsn with a full connection string.",
   "database": {
