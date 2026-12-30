@@ -1,7 +1,7 @@
 @echo off
 rem Switch the console to UTF-8; otherwise the text in this file is garbled in a GBK terminal.
 chcp 65001 >nul 2>&1
-rem ARTEX supervisor start script (Windows)
+rem Hefesto supervisor start script (Windows)
 rem
 rem Usage:
 rem   start.bat                  run in the foreground (Ctrl-C to stop)
@@ -17,7 +17,7 @@ cd /d "%~dp0"
 
 set "BIN=artex.exe"
 if not exist "%BIN%" (
-	echo [artex] executable %BIN% not found 1>&2
+	echo [Hefesto] executable %BIN% not found 1>&2
 	exit /b 1
 )
 
@@ -29,11 +29,11 @@ set /a delay=1
 set "code=!ERRORLEVEL!"
 
 if "!code!"=="0" (
-	echo [artex] exited normally
+	echo [Hefesto] exited normally
 	exit /b 0
 )
 
-echo [artex] abnormal exit ^(code=!code!^), restarting in !delay!s 1>&2
+echo [Hefesto] abnormal exit ^(code=!code!^), restarting in !delay!s 1>&2
 rem timeout fails in a redirected console, so fall back to ping (delaying N seconds needs N+1 pings).
 set /a pings=!delay!+1
 ping -n !pings! 127.0.0.1 >nul 2>&1

@@ -145,7 +145,8 @@ Code is read far more often than it is written. Optimise for the next reader, wh
 - Development, tests, and documentation are local work. Do not start the platform against real assets, real targets, or real third-party services.
 - Before running a test, make sure it cannot reach real services or modify a shared database. Use local PostgreSQL and local fixtures. If isolation cannot be guaranteed, stop that step and continue with local-only work.
 - Do not put secrets in the repository, in commits, in logs, or in test fixtures. `.env`, `config.json`, `data/`, and `keys/` are git-ignored; keep them that way.
-- Note that LLM API keys, search API keys, and notification credentials are stored in PostgreSQL without application-level encryption (see `.env.example`). Do not add code that prints them.
+- Credentials are encrypted at rest (`db/secrets.go`, AES-256-GCM, AAD `<table>.<column>`). Sealed columns: `llm_profiles.api_key`/`proxy`, `task_credentials.password`, `mcp_servers.env`, `notification_channels.config`, `tools.exec` (custom tools with `system=false`), `traffic_evidence_snapshots.req_head`/`resp_head`, and the secret keys in `settings`. Encrypt on write and decrypt on read in the `db` layer only; never add a plaintext fallback on decryption failure, and do not print or log these values.
+- The key is `ARTEX_SECRET_KEY` (or `keys/secret.key`). Never commit it, never put it in test output, and keep it out of logs (`server/env_scrub.go` removes it from child processes).
 - Do not make network calls to external services from tests. The CWE updater (`server/cwe.go`) fetches from `cwe.mitre.org` only when enabled; tests must not trigger it.
 - Operating the platform against real targets requires written authorization from the system owner, and the scope of that authorization must be recorded outside the code. This file does not define that process.
 

@@ -13,7 +13,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"syscall"
 	"time"
 
@@ -27,11 +26,11 @@ import (
 var version = "dev"
 
 const banner = `
-    _    ____ _____ _______  __
-   / \  |  _ \_   _| ____\ \/ /
-  / _ \ | |_) || | |  _|  \  /
- / ___ \|  _ < | | | |___ /  \
-/_/   \_\_| \_\|_| |_____/_/\_\
+    __  __    ______   ______    ______   _____  ______   ____
+   / / / /   / ____/  / ____/   / ____/  / ___/ /_  __/  / __ \
+  / /_/ /   / __/    / /_      / __/     \__ \   / /    / / / /
+ / __  /   / /___   / __/     / /___    ___/ /  / /    / /_/ /
+/_/ /_/   /_____/   /_/       /_____/   /____/  /_/     \____/
 `
 
 // printBanner writes the startup banner + version/runtime info to stdout.
@@ -98,15 +97,8 @@ func run() int {
 		skillDir = abs
 	}
 	log.Printf("[config] skill directory: %s", skillDir)
-	// JWT signing key directory: ARTEX_JWT_KEY_DIR (the Docker image points it at
-	// the /app/keys volume) or the base dir. Never the browsable data dir.
-	keyDir := strings.TrimSpace(os.Getenv("ARTEX_JWT_KEY_DIR"))
-	if keyDir == "" {
-		keyDir = config.BaseDir()
-	}
-	if abs, err := filepath.Abs(keyDir); err == nil {
-		keyDir = abs
-	}
+	// JWT signing key directory (also holds secret.key, see server.NewManager).
+	keyDir := config.KeyDir()
 	log.Printf("[config] JWT key directory: %s", keyDir)
 	// Proxies whose X-Forwarded-For the login rate limit reads; empty trusts none.
 	trusted, err := server.ParseTrustedProxies(os.Getenv("ARTEX_TRUSTED_PROXIES"))

@@ -1479,7 +1479,7 @@ CREATE TABLE IF NOT EXISTS notification_channels (
     -- email (SMTP)
     kind         TEXT NOT NULL,
     enabled      BOOLEAN NOT NULL DEFAULT true,
-    -- Credentials (stored in plaintext, masked when echoed to the UI by notify.MaskConfig).
+    -- Credentials (encrypted at rest by db/secrets.go, masked when echoed to the UI; see notify.MaskConfig).
     -- SMTP config: {host,port,username,password,from,to[],tls}
     config       JSONB NOT NULL DEFAULT '{}',
     -- Delivery timing: realtime pushes on hit / digest joins a batch aggregated into one message per the global period.
