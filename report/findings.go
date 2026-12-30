@@ -33,6 +33,43 @@ func findingTitle(f *db.DBFinding) string {
 	return nz(f.Name, nz(f.VulnClass, "Uncategorized"))
 }
 
+// findingCWESummary returns the canonical primary/all CWE codes for reports and
+// exports, marking the optional primary code without implying a single mandatory
+// classification.
+func findingCWESummary(f *db.DBFinding) string {
+	if len(f.CWEIDs) == 0 && f.PrimaryCWE == "" {
+		return ""
+	}
+	codes := make([]string, 0, len(f.CWEIDs))
+	for _, code := range f.CWEIDs {
+		if code == f.PrimaryCWE {
+			codes = append(codes, code+" (primary)")
+		} else {
+			codes = append(codes, code)
+		}
+	}
+	return strings.Join(codes, ", ")
+}
+
+// findingCWEMetadata returns the CWE assignment source and catalog provenance.
+func findingCWEMetadata(f *db.DBFinding) string {
+	var parts []string
+	if f.CWESource != "" {
+		parts = append(parts, "source: "+f.CWESource)
+	}
+	if f.CWECatalogVersion != "" {
+		v := f.CWECatalogVersion
+		if f.CWECatalogDate != "" {
+			v += " (" + f.CWECatalogDate + ")"
+		}
+		parts = append(parts, "catalog: "+v)
+	}
+	if f.CWECatalogSHA256 != "" {
+		parts = append(parts, "catalog sha256: "+f.CWECatalogSHA256)
+	}
+	return strings.Join(parts, "; ")
+}
+
 // FindingsMarkdown combines a batch of findings into a summary report (summary + grouped by severity,
 // each entry with class/status/owning task/evidence/detailed report).
 func FindingsMarkdown(fs []*db.DBFinding, generatedAt time.Time) string {
@@ -69,6 +106,12 @@ func FindingsMarkdown(fs []*db.DBFinding, generatedAt time.Time) string {
 		if f.VulnClass != "" {
 			fmt.Fprintf(&b, "- **Class**: %s\n", f.VulnClass)
 		}
+		if cwe := findingCWESummary(f); cwe != "" {
+			fmt.Fprintf(&b, "- **CWE**: %s\n", cwe)
+		}
+		if meta := findingCWEMetadata(f); meta != "" {
+			fmt.Fprintf(&b, "- **CWE catalog**: %s\n", meta)
+		}
 		fmt.Fprintf(&b, "- **Status**: %s\n", nz(f.Status, "pending"))
 		if desc := strings.TrimSpace(f.TaskDescription); desc != "" {
 			fmt.Fprintf(&b, "- **Task**: %s\n", desc)
@@ -97,6 +140,12 @@ func SingleFindingMarkdown(f *db.DBFinding, generatedAt time.Time) string {
 	fmt.Fprintf(&b, "# Hefesto · [%s] %s\n\n", strings.ToUpper(nz(f.Severity, "info")), findingTitle(f))
 	if f.VulnClass != "" {
 		fmt.Fprintf(&b, "- **Class**: %s\n", f.VulnClass)
+	}
+	if cwe := findingCWESummary(f); cwe != "" {
+		fmt.Fprintf(&b, "- **CWE**: %s\n", cwe)
+	}
+	if meta := findingCWEMetadata(f); meta != "" {
+		fmt.Fprintf(&b, "- **CWE catalog**: %s\n", meta)
 	}
 	fmt.Fprintf(&b, "- **Severity**: %s\n", nz(f.Severity, "info"))
 	fmt.Fprintf(&b, "- **Status**: %s\n", nz(f.Status, "pending"))
@@ -150,7 +199,7 @@ func FindingsCSV(fs []*db.DBFinding) []byte {
 	var buf bytes.Buffer
 	buf.WriteString("\xEF\xBB\xBF") // UTF-8 BOM
 	w := csv.NewWriter(&buf)
-	_ = w.Write([]string{"ID", "Name", "Class", "Severity", "Status", "Task", "Found At", "Summary", "Traffic Evidence Count", "Traffic Evidence IDs"})
+	_ = w.Write([]string{"ID", "Name", "Class", "Severity", "Status", "Task", "Found At", "Summary", "Traffic Evidence Count", "Traffic Evidence IDs", "Primary CWE", "CWE IDs", "CWE Source", "CWE Catalog Version", "CWE Catalog Date", "CWE Catalog SHA256"})
 	for _, f := range items {
 		_ = w.Write([]string{
 			fmt.Sprintf("%d", f.ID),
@@ -162,6 +211,8 @@ func FindingsCSV(fs []*db.DBFinding) []byte {
 			f.CreatedAt.Format("2006-01-02 15:04:05"),
 			strings.TrimSpace(f.Summary),
 			fmt.Sprint(len(f.TrafficBindings)), findingTrafficIDs(f),
+			f.PrimaryCWE, strings.Join(f.CWEIDs, ","), f.CWESource,
+			f.CWECatalogVersion, f.CWECatalogDate, f.CWECatalogSHA256,
 		})
 	}
 	w.Flush()

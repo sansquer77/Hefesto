@@ -1196,16 +1196,61 @@ CREATE TABLE IF NOT EXISTS findings (
     status      TEXT NOT NULL DEFAULT 'pending',
     -- Detailed vulnerability report (Markdown); empty by default, read/shown only on the detail page, kept out of list APIs to avoid payload bloat.
     report      TEXT NOT NULL DEFAULT '',
+    -- Structured CWE assignments (0..N), optional primary code, and traceability
+    -- metadata for the assignment source and the catalog version used to validate it.
+    cwe_ids               TEXT[] NOT NULL DEFAULT '{}',
+    primary_cwe           TEXT NOT NULL DEFAULT '',
+    cwe_source            TEXT NOT NULL DEFAULT '',
+    cwe_catalog_version   TEXT NOT NULL DEFAULT '',
+    cwe_catalog_date      TEXT NOT NULL DEFAULT '',
+    cwe_catalog_sha256    TEXT NOT NULL DEFAULT '',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending';
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS name   TEXT NOT NULL DEFAULT '';
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS report TEXT NOT NULL DEFAULT '';
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS cwe_ids TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS primary_cwe TEXT NOT NULL DEFAULT '';
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS cwe_source TEXT NOT NULL DEFAULT '';
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS cwe_catalog_version TEXT NOT NULL DEFAULT '';
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS cwe_catalog_date TEXT NOT NULL DEFAULT '';
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS cwe_catalog_sha256 TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_findings_cwe_ids ON findings USING GIN(cwe_ids);
 CREATE INDEX IF NOT EXISTS idx_findings_task ON findings(task_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_findings_time ON findings(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_findings_status ON findings(status, created_at DESC);
 -- The "by asset" view looks findings up via asset_ids @> '[<id>]'; without this GIN index that is a full table scan.
 CREATE INDEX IF NOT EXISTS idx_findings_asset_ids ON findings USING GIN(asset_ids jsonb_path_ops);
+
+-- Local versioned CWE catalog. Imports are immutable snapshots; exactly one
+-- version is active at a time (partial unique index below). Rollback is an
+-- atomic activation of an older version; findings keep the metadata of the
+-- catalog version they were validated against.
+CREATE TABLE IF NOT EXISTS cwe_catalog_versions (
+    id            BIGSERIAL PRIMARY KEY,
+    version       TEXT NOT NULL,
+    release_date  TEXT NOT NULL DEFAULT '',
+    sha256        TEXT NOT NULL UNIQUE,
+    source_name   TEXT NOT NULL DEFAULT '',
+    file_name     TEXT NOT NULL DEFAULT '',
+    entry_count   INTEGER NOT NULL DEFAULT 0,
+    is_active     BOOLEAN NOT NULL DEFAULT false,
+    imported_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    activated_at  TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_cwe_catalog_versions_active
+    ON cwe_catalog_versions (is_active) WHERE is_active;
+CREATE TABLE IF NOT EXISTS cwe_catalog_entries (
+    version_id         BIGINT NOT NULL REFERENCES cwe_catalog_versions(id) ON DELETE CASCADE,
+    cwe_id             TEXT NOT NULL,
+    name               TEXT NOT NULL DEFAULT '',
+    description        TEXT NOT NULL DEFAULT '',
+    abstraction        TEXT NOT NULL DEFAULT '',
+    status             TEXT NOT NULL DEFAULT '',
+    related_weaknesses TEXT[] NOT NULL DEFAULT '{}',
+    PRIMARY KEY (version_id, cwe_id)
+);
+CREATE INDEX IF NOT EXISTS idx_cwe_catalog_entries_name ON cwe_catalog_entries (lower(name));
 
 -- Manual retests are independent sessions; the verdict is stored separately from the original finding's disposition status.
 CREATE TABLE IF NOT EXISTS finding_retests (

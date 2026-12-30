@@ -60,6 +60,11 @@ type Server struct {
 	// free slots off the same snapshot and over-promote past the limit.
 	concMu sync.Mutex
 
+	// CWE catalog updater state: at most one fetch/import runs at a time.
+	cweUpdateMu       sync.Mutex
+	cweUpdateRunning  bool
+	cweUpdateLastPoll time.Time
+
 	cfgMu     sync.Mutex
 	chatAgent *agent.ChatAgent // conversational runner for the chat page; nil w/o LLM
 	// llmProv is the fully-decorated global provider (recorder + failover chain)
@@ -833,6 +838,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/llm/records/{id}", s.pgGetLLMRecord)
 	mux.HandleFunc("GET /api/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
+	s.registerCWERoutes(mux)
 	// Email notification channels have per-instance filters and their own REST
 	// endpoints instead of being stored in the flat /api/settings key-value table.
 	mux.HandleFunc("GET /api/notify/meta", s.notifyMeta)
@@ -2439,76 +2445,62 @@ func (s *Server) patchFinding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Status    *string `json:"status"`
-		Severity  *string `json:"severity"`
-		Name      *string `json:"name"`
-		VulnClass *string `json:"vulnclass"`
+		Status     *string   `json:"status"`
+		Severity   *string   `json:"severity"`
+		Name       *string   `json:"name"`
+		VulnClass  *string   `json:"vulnclass"`
+		CWEIDs     *[]string `json:"cwe_ids"`
+		PrimaryCWE *string   `json:"primary_cwe"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, 400, "bad json: "+err.Error())
 		return
 	}
-	if body.Status == nil && body.Severity == nil && body.Name == nil && body.VulnClass == nil {
-		writeErr(w, 400, "nothing to update: provide status/severity/name/vulnclass")
+	if body.Status == nil && body.Severity == nil && body.Name == nil && body.VulnClass == nil && body.CWEIDs == nil && body.PrimaryCWE == nil {
+		writeErr(w, 400, "nothing to update: provide status/severity/name/vulnclass/cwe_ids/primary_cwe")
 		return
 	}
-	if body.Status != nil {
-		if !db.ValidFindingStatus(*body.Status) {
-			writeErr(w, 400, "bad status: "+*body.Status)
-			return
-		}
-		// Use the notifying variant: the status update and the "status-change push event" land in the same transaction,
-		// avoiding a window where the status changed but the push event was lost. Event-registration failure does not affect the status update,
-		// so it is only logged, not reported to the caller.
-		from, found, notified, err := s.m.pg.SetFindingStatusWithNotify(r.Context(), id, *body.Status)
-		if err != nil {
-			writeErr(w, 500, err.Error())
-			return
-		}
-		if !found {
-			writeErr(w, 404, "finding not found")
-			return
-		}
-		if !notified && from != *body.Status {
-			log.Printf("[notify] status-change event not registered finding=%d %s→%s (status was updated)", id, from, *body.Status)
-		}
+	if body.Status != nil && !db.ValidFindingStatus(*body.Status) {
+		writeErr(w, 400, "bad status: "+*body.Status)
+		return
 	}
-	if body.Severity != nil {
-		if !db.ValidSeverity(*body.Severity) {
-			writeErr(w, 400, "bad severity: "+*body.Severity)
-			return
-		}
-		n, err := s.m.pg.SetFindingSeverity(id, *body.Severity)
-		if err != nil {
-			writeErr(w, 500, err.Error())
-			return
-		}
-		if n == 0 {
-			writeErr(w, 404, "finding not found")
-			return
-		}
+	if body.Severity != nil && !db.ValidSeverity(*body.Severity) {
+		writeErr(w, 400, "bad severity: "+*body.Severity)
+		return
 	}
+	// Every field is validated first, then written in one transaction: a failure in
+	// any step leaves the finding unchanged.
+	var patch db.FindingPatch
 	if body.Name != nil {
-		n, err := s.m.pg.SetFindingName(id, strings.TrimSpace(*body.Name))
-		if err != nil {
-			writeErr(w, 500, err.Error())
-			return
-		}
-		if n == 0 {
-			writeErr(w, 404, "finding not found")
-			return
-		}
+		name := strings.TrimSpace(*body.Name)
+		patch.Name = &name
 	}
 	if body.VulnClass != nil {
-		n, err := s.m.pg.SetFindingVulnClass(id, strings.TrimSpace(*body.VulnClass))
-		if err != nil {
-			writeErr(w, 500, err.Error())
+		vulnclass := strings.TrimSpace(*body.VulnClass)
+		patch.VulnClass = &vulnclass
+	}
+	patch.Severity = body.Severity
+	patch.Status = body.Status
+	if body.CWEIDs != nil || body.PrimaryCWE != nil {
+		cwePatch, ok := s.planFindingCWEs(w, id, body.CWEIDs, body.PrimaryCWE)
+		if !ok {
 			return
 		}
-		if n == 0 {
-			writeErr(w, 404, "finding not found")
-			return
-		}
+		patch.CWE = cwePatch
+	}
+	// The status change registers its push event in the same transaction; a
+	// registration failure does not undo the status, it is only logged.
+	found, from, notified, err := s.m.pg.PatchFinding(r.Context(), id, patch)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if !found {
+		writeErr(w, 404, "finding not found")
+		return
+	}
+	if body.Status != nil && !notified && from != *body.Status {
+		log.Printf("[notify] status-change event not registered finding=%d %s→%s (status was updated)", id, from, *body.Status)
 	}
 	f, err := s.m.pg.GetFinding(id)
 	if err != nil {
@@ -3467,7 +3459,7 @@ func (s *Server) settingsPayload() map[string]any {
 		concLimit = defaultConcurrencyLimit // when off, still echo a sane default to the UI
 	}
 	limits := notifyLimits(s.m.pg)
-	return map[string]any{
+	out := map[string]any{
 		"traffic_capture":          s.m.TrafficEnabled(),
 		"agent_traffic_binding":    s.m.pg.GetBool(settingAgentTrafficBinding, false),
 		"llm_record":               s.m.LLMRecordEnabled(),
@@ -3500,6 +3492,10 @@ func (s *Server) settingsPayload() map[string]any {
 		"notify_summary_max_runes": limits.SummaryRunes,
 		"notify_assets_max_shown":  limits.AssetsShown,
 	}
+	for k, v := range cweUpdateSettingsPayload(s.m.pg) {
+		out[k] = v
+	}
+	return out
 }
 
 // notifyPublicBaseURL reads the external address used in push backlinks.
@@ -3574,6 +3570,11 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		// Render limits: summary characters (0-4000) and asset names listed (0-50); 0 = no truncation.
 		NotifySummaryMaxRunes *int `json:"notify_summary_max_runes"`
 		NotifyAssetsMaxShown  *int `json:"notify_assets_max_shown"`
+		// Versioned CWE catalog updater (off by default; manual check is always available).
+		CWEUpdateEnabled        *bool   `json:"cwe_update_enabled"`
+		CWEUpdateCadence        *string `json:"cwe_update_cadence"`
+		CWEUpdateURL            *string `json:"cwe_update_url"`
+		CWEUpdateExpectedSHA256 *string `json:"cwe_update_expected_sha256"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, err.Error())
@@ -3645,6 +3646,45 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.m.pg.SetSetting(settingNotifyAssetsMaxShown, strconv.Itoa(*req.NotifyAssetsMaxShown)); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+	}
+	if req.CWEUpdateEnabled != nil {
+		if err := s.m.pg.SetBool(settingCWEUpdateEnabled, *req.CWEUpdateEnabled); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+	}
+	if req.CWEUpdateCadence != nil {
+		cadence, err := normalizeCWECadence(*req.CWEUpdateCadence)
+		if err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		if err := s.m.pg.SetSetting(settingCWEUpdateCadence, cadence); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+	}
+	if req.CWEUpdateURL != nil {
+		updateURL, err := normalizeCWEUpdateURL(*req.CWEUpdateURL)
+		if err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		if err := s.m.pg.SetSetting(settingCWEUpdateURL, updateURL); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+	}
+	if req.CWEUpdateExpectedSHA256 != nil {
+		sha, err := normalizeCWEUpdateSHA256(*req.CWEUpdateExpectedSHA256)
+		if err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		if err := s.m.pg.SetSetting(settingCWEUpdateExpectedSHA256, sha); err != nil {
 			writeErr(w, 500, err.Error())
 			return
 		}

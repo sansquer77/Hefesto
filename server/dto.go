@@ -319,6 +319,12 @@ type FindingDTO struct {
 	VerificationNote      string                     `json:"verification_note"`
 	Counterevidence       string                     `json:"counterevidence,omitempty"`      // what was tested and did not work; optional
 	ConfidenceRationale   string                     `json:"confidence_rationale,omitempty"` // why the conclusion holds; optional
+	CWEIDs                []string                   `json:"cwe_ids"`                        // structured CWE assignments (0..N)
+	PrimaryCWE            string                     `json:"primary_cwe,omitempty"`          // optional primary code, member of cwe_ids
+	CWESource             string                     `json:"cwe_source,omitempty"`           // manual | agent
+	CWECatalogVersion     string                     `json:"cwe_catalog_version,omitempty"`
+	CWECatalogDate        string                     `json:"cwe_catalog_date,omitempty"`
+	CWECatalogSHA256      string                     `json:"cwe_catalog_sha256,omitempty"`
 
 	ID        string `json:"id"`
 	FindingID string `json:"finding_id,omitempty"` // standalone findings-table id — the handle for status updates
@@ -381,25 +387,41 @@ func assetLabel(a *db.Asset) string {
 // findingPayload mirrors the JSON written by the worker's report_finding tool
 // (agent/tools.go addFinding): {vulnclass, severity, summary, evidence:{by,poc}}.
 type findingPayload struct {
-	VulnClass string          `json:"vulnclass"`
-	Name      string          `json:"name"`
-	Severity  string          `json:"severity"`
-	Summary   string          `json:"summary"`
-	Evidence  json.RawMessage `json:"evidence"`
+	VulnClass         string          `json:"vulnclass"`
+	Name              string          `json:"name"`
+	Severity          string          `json:"severity"`
+	Summary           string          `json:"summary"`
+	Evidence          json.RawMessage `json:"evidence"`
+	CWEIDs            []string        `json:"cwe_ids"`
+	PrimaryCWE        string          `json:"primary_cwe"`
+	CWESource         string          `json:"cwe_source"`
+	CWECatalogVersion string          `json:"cwe_catalog_version"`
+	CWECatalogDate    string          `json:"cwe_catalog_date"`
+	CWECatalogSHA256  string          `json:"cwe_catalog_sha256"`
 }
 
 func findingDTO(n *db.Node) FindingDTO {
 	var p findingPayload
 	_ = json.Unmarshal(n.Payload, &p)
+	cweIDs := p.CWEIDs
+	if cweIDs == nil {
+		cweIDs = []string{}
+	}
 	d := FindingDTO{
-		ID:        i64s(n.ID),
-		VulnClass: p.VulnClass,
-		Name:      p.Name,
-		Severity:  p.Severity,
-		Status:    db.FindingPending,
-		Summary:   p.Summary,
-		Evidence:  rawString(p.Evidence),
-		TS:        rfc3339(n.CreatedAt),
+		ID:                i64s(n.ID),
+		VulnClass:         p.VulnClass,
+		Name:              p.Name,
+		Severity:          p.Severity,
+		Status:            db.FindingPending,
+		Summary:           p.Summary,
+		Evidence:          rawString(p.Evidence),
+		CWEIDs:            cweIDs,
+		PrimaryCWE:        p.PrimaryCWE,
+		CWESource:         p.CWESource,
+		CWECatalogVersion: p.CWECatalogVersion,
+		CWECatalogDate:    p.CWECatalogDate,
+		CWECatalogSHA256:  p.CWECatalogSHA256,
+		TS:                rfc3339(n.CreatedAt),
 	}
 	if n.SourceTaskID > 0 {
 		d.SourceTaskID = i64s(n.SourceTaskID)
@@ -429,6 +451,14 @@ func findingDTOsForOwner(taskID, description string, in []*db.Node, meta map[int
 			d.Status = m.Status
 			d.TrafficCount = m.TrafficCount
 			d.Assets = findingAssetDTOs(m.AssetIDs, assets)
+			if m.CWEIDs != nil {
+				d.CWEIDs = m.CWEIDs
+			}
+			d.PrimaryCWE = m.PrimaryCWE
+			d.CWESource = m.CWESource
+			d.CWECatalogVersion = m.CWECatalogVersion
+			d.CWECatalogDate = m.CWECatalogDate
+			d.CWECatalogSHA256 = m.CWECatalogSHA256
 		}
 		out = append(out, d)
 	}
@@ -461,14 +491,20 @@ func findingFromDB(f *db.DBFinding, assets map[int64]*db.Asset) FindingDTO {
 		ReportStale: f.Report != "" && f.EvidenceVersion != f.ReportEvidenceVersion, TrafficBindings: f.TrafficBindings,
 		PoELevel: f.PoELevel, VerificationStatus: f.VerificationStatus, VerificationNote: f.VerificationNote,
 		Counterevidence: f.Counterevidence, ConfidenceRationale: f.ConfidenceRationale,
-		VulnClass: f.VulnClass,
-		Name:      f.Name,
-		Severity:  f.Severity,
-		Status:    status,
-		Summary:   f.Summary,
-		Evidence:  f.Evidence,
-		Report:    f.Report,
-		TS:        rfc3339(f.CreatedAt),
+		CWEIDs:            nonNilStrings(f.CWEIDs),
+		PrimaryCWE:        f.PrimaryCWE,
+		CWESource:         f.CWESource,
+		CWECatalogVersion: f.CWECatalogVersion,
+		CWECatalogDate:    f.CWECatalogDate,
+		CWECatalogSHA256:  f.CWECatalogSHA256,
+		VulnClass:         f.VulnClass,
+		Name:              f.Name,
+		Severity:          f.Severity,
+		Status:            status,
+		Summary:           f.Summary,
+		Evidence:          f.Evidence,
+		Report:            f.Report,
+		TS:                rfc3339(f.CreatedAt),
 	}
 	d.Assets = findingAssetDTOs(f.AssetIDs, assets)
 	if f.TaskID != nil {
@@ -479,6 +515,13 @@ func findingFromDB(f *db.DBFinding, assets map[int64]*db.Asset) FindingDTO {
 		d.IntentID = "" // node_id is the finding node, not the intent; keep IntentID empty
 	}
 	return d
+}
+
+func nonNilStrings(in []string) []string {
+	if in == nil {
+		return []string{}
+	}
+	return in
 }
 
 // ---- Activity (frontend "Activity") ----

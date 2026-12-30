@@ -79,6 +79,9 @@ func findingWorkflowTools(agentKey string, tools []actool.CoreTool) ([]actool.Co
 	if has["update_finding_report"] {
 		guidance += findingVerificationGuidance
 	}
+	if has["report_finding"] || has["search_cwe_catalog"] {
+		guidance += findingCWEGuidance
+	}
 	if guidance != "" || has["get_finding_traffic"] || has["update_finding_report"] {
 		guidance += findingIDGuidance
 	}
@@ -134,3 +137,7 @@ func (t *ToolSet) findingRefsFromHint(hintID int64, explicit []db.TrafficRef) ([
 // (S1). The server downgrades any finding whose declaration does not hold up,
 // so the agent must never state a level or quote it cannot read in the bound body.
 const findingVerificationGuidance = "\n\n**Verification (S1)**: when you call update_finding_report, also declare poe_level (0-4) and evidence_quotes. poe_level 1 = error, timing or response variation; 2 = structural manipulation (boolean, UNION, parser difference); 3 = actual data extracted; 4 = critical impact (admin credentials, code execution). L3 is the minimum for a verified finding. evidence_quotes must be exact lines copied from a bound proof or verification response body (read it with get_finding_traffic first), never from memory or from the report text; the server checks each quote verbatim after whitespace normalization. If you cannot quote the proof, omit the quotes: the finding then stays unverified, which is acceptable. Do not raise poe_level to get a verified status."
+
+// findingCWEGuidance tells agents how to use the local catalog shortlist without
+// dumping the catalog or relying on model memory for validation.
+const findingCWEGuidance = "\n\n**CWE classification (optional)**: findings may carry 0..N CWE codes (cwe_ids) with an optional primary_cwe. Use search_cwe_catalog to shortlist candidates from the active local catalog; never rely on memory or guess codes. In report_finding, pass cwe_ids, optionally primary_cwe, and cwe_confidence (high/medium/low). Codes are validated against the local catalog; low-confidence or invalid proposals are discarded for manual review and never block reporting. Omit CWE fields when there is no confident mapping."

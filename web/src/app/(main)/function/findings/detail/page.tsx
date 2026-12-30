@@ -17,6 +17,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -62,6 +63,10 @@ function FindingDetailInner() {
   const [finding, setFinding] = React.useState<Finding | null>(null);
   const [loaded, setLoaded] = React.useState(false);
   const [tab, setTab] = React.useState("overview");
+  const [editingCWE, setEditingCWE] = React.useState(false);
+  const [cweInput, setCweInput] = React.useState("");
+  const [primaryCweInput, setPrimaryCweInput] = React.useState("");
+  const [savingCWE, setSavingCWE] = React.useState(false);
 
   const load = React.useCallback(() => {
     if (!id) {
@@ -77,6 +82,34 @@ function FindingDetailInner() {
   React.useEffect(() => {
     load();
   }, [load]);
+
+  React.useEffect(() => {
+    if (!finding) return;
+    setCweInput((finding.cwe_ids ?? []).join(", "));
+    setPrimaryCweInput(finding.primary_cwe ?? "");
+  }, [finding]);
+
+  const saveCWE = React.useCallback(async () => {
+    if (!finding || finding.inherited) return;
+    const cweIDs = cweInput
+      .split(/[,\s]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    setSavingCWE(true);
+    try {
+      const updated = await api.updateFinding(id, {
+        cwe_ids: cweIDs,
+        primary_cwe: primaryCweInput.trim(),
+      });
+      setFinding(updated);
+      setEditingCWE(false);
+      toast.success("CWE assignment updated");
+    } catch (e) {
+      toast.error("Update failed: " + (e as Error).message);
+    } finally {
+      setSavingCWE(false);
+    }
+  }, [cweInput, finding, id, primaryCweInput]);
 
   const changeSeverity = React.useCallback(
     async (next: Severity) => {
@@ -128,6 +161,7 @@ function FindingDetailInner() {
   }
 
   const title = finding.name || finding.vulnclass || "Uncategorized";
+  const cweCodes = finding.cwe_ids ?? [];
 
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex flex-1 flex-col gap-0">
@@ -149,6 +183,12 @@ function FindingDetailInner() {
           <StatusBadge domain="severity" value={finding.severity} dot />
           <StatusBadge domain="finding" value={finding.status} dot />
           <VerificationBadge finding={finding} />
+          {cweCodes.map((code) => (
+            <Badge key={code} variant={code === finding.primary_cwe ? "default" : "outline"}>
+              {code}
+              {code === finding.primary_cwe ? " · primary" : ""}
+            </Badge>
+          ))}
           {finding.inherited && finding.source_task_id && (
             <Badge variant="outline">Source task #{finding.source_task_id} · read-only</Badge>
           )}
@@ -313,6 +353,80 @@ function FindingDetailInner() {
                   ) : (
                     <span className="text-muted-foreground">—</span>
                   )}
+                </FieldRow>
+
+                {/* CWE classification: 0..N codes with optional primary + catalog provenance */}
+                <FieldRow label="CWE">
+                  <div className="flex flex-col items-end gap-1">
+                    {cweCodes.length > 0 ? (
+                      <div className="flex flex-wrap justify-end gap-1">
+                        {cweCodes.map((code) => (
+                          <Badge key={code} variant={code === finding.primary_cwe ? "default" : "outline"}>
+                            {code}
+                            {code === finding.primary_cwe ? " · primary" : ""}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                    {finding.cwe_source && (
+                      <span className="text-muted-foreground text-xs">
+                        Source: {finding.cwe_source}
+                        {finding.cwe_catalog_version ? ` · Catalog ${finding.cwe_catalog_version}` : ""}
+                        {finding.cwe_catalog_date ? ` (${finding.cwe_catalog_date})` : ""}
+                      </span>
+                    )}
+                    {finding.cwe_catalog_sha256 && (
+                      <code
+                        className="max-w-[14rem] truncate font-mono text-[10px] text-muted-foreground"
+                        title={finding.cwe_catalog_sha256}
+                      >
+                        {finding.cwe_catalog_sha256}
+                      </code>
+                    )}
+                    {!finding.inherited &&
+                      (editingCWE ? (
+                        <div className="flex w-56 flex-col gap-1.5 pt-1">
+                          <Input
+                            value={cweInput}
+                            onChange={(e) => setCweInput(e.target.value)}
+                            placeholder="CWE-79, CWE-89"
+                            aria-label="CWE IDs"
+                            className="h-7 text-xs"
+                          />
+                          <Input
+                            value={primaryCweInput}
+                            onChange={(e) => setPrimaryCweInput(e.target.value)}
+                            placeholder="Primary CWE (optional)"
+                            aria-label="Primary CWE"
+                            className="h-7 text-xs"
+                          />
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7"
+                              disabled={savingCWE}
+                              onClick={() => {
+                                setEditingCWE(false);
+                                setCweInput(cweCodes.join(", "));
+                                setPrimaryCweInput(finding.primary_cwe ?? "");
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                            <Button size="sm" className="h-7" disabled={savingCWE} onClick={() => void saveCWE()}>
+                              {savingCWE ? "Saving…" : "Save"}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <Button size="sm" variant="ghost" className="h-7" onClick={() => setEditingCWE(true)}>
+                          Edit CWE
+                        </Button>
+                      ))}
+                  </div>
                 </FieldRow>
 
                 {/* Assets */}

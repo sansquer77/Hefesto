@@ -326,6 +326,15 @@ func TestCompanyScopeAttribution(t *testing.T) {
 	as := d.Assets()
 	cs := d.Companies()
 
+	// The IPs are fixed literals and assets.ip is unique: a row left by an earlier
+	// run would keep its old company, so clear them before and after the test.
+	ipIn := "198.51.100.9"
+	ipOut := "203.0.113.9"
+	clearIPs := func() {
+		_, _ = d.Exec(`DELETE FROM assets WHERE type='ip' AND ip IN ($1,$2)`, ipIn, ipOut)
+	}
+	clearIPs()
+
 	var startMax int64
 	if err := d.QueryRow(`SELECT COALESCE(MAX(id),0) FROM assets`).Scan(&startMax); err != nil {
 		d.Close()
@@ -333,20 +342,21 @@ func TestCompanyScopeAttribution(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		_, _ = d.Exec(`DELETE FROM assets WHERE id > $1`, startMax)
+		clearIPs()
 		d.Close()
 	})
 
 	uniq := startMax + 1
 	root := fmt.Sprintf("scopetest%d.com", uniq)
 	sub := "api." + root
-	ipIn := "198.51.100.9"
-	ipOut := "203.0.113.9"
 	outDomain := fmt.Sprintf("other%d.net", uniq)
 
 	cid, _, err := cs.UpsertCompany(fmt.Sprintf("ScopeCo %d", uniq), "")
 	if err != nil {
 		t.Fatalf("UpsertCompany: %v", err)
 	}
+	// Its scope covers the fixed CIDR; a leftover company would win attribution in later runs.
+	t.Cleanup(func() { _ = cs.DeleteCompany(cid) })
 
 	// a pre-existing asset (inserted BEFORE any scope) — must be back-filled.
 	preID, err := as.UpsertSubdomain(UpsertSubdomainReq{Domain: sub})

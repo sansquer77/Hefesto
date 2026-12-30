@@ -37,6 +37,9 @@ import type {
   EvidenceBodyPreview,
   ExplorationNodePage,
   ExplorationNodeQuery,
+  CWECatalogResponse,
+  CWECatalogVersion,
+  CWESearchResponse,
   Finding,
   FindingAssetTree,
   FindingDeepenResponse,
@@ -674,10 +677,17 @@ export const api = {
   findingLineage: (id: string) => get<{ nodes: TaskNode[]; edges: Edge[] }>(`/exploration/findings/${id}/lineage`),
   setFindingStatus: (id: string, status: FindingStatus) => patch<Finding>(`/exploration/findings/${id}`, { status }),
   setFindingSeverity: (id: string, severity: Severity) => patch<Finding>(`/exploration/findings/${id}`, { severity }),
-  // Save a vulnerability's name/class/severity in one call (inline edit in the findings list); only present fields are sent.
+  // Save a vulnerability's name/class/severity/CWE assignment in one call (inline edit); only present fields are sent.
   updateFinding: (
     id: string,
-    fields: { name?: string; vulnclass?: string; severity?: Severity; status?: FindingStatus },
+    fields: {
+      name?: string;
+      vulnclass?: string;
+      severity?: Severity;
+      status?: FindingStatus;
+      cwe_ids?: string[];
+      primary_cwe?: string;
+    },
   ) => patch<Finding>(`/exploration/findings/${id}`, fields),
   // Delete a vulnerability: removes the findings record + the source exploration node (gone from the findings list, the task findings tab, and the exploration graph together).
   deleteFinding: (id: string) => del<{ deleted: boolean; id: number }>(`/exploration/findings/${id}`),
@@ -823,6 +833,16 @@ export const api = {
   // ---- app settings (runtime toggles) ----
   settings: () => get<Settings>(`/settings`),
   setSettings: (patch: Partial<Settings>) => put<Settings>(`/settings`, patch),
+
+  // ---- CWE catalog (local, versioned; offline import + optional scheduled update) ----
+  cweCatalog: () => get<CWECatalogResponse>(`/cwe/catalog`),
+  cweSearch: (query = "", limit = 50) =>
+    get<CWESearchResponse>(`/cwe/search?q=${encodeURIComponent(query)}&limit=${limit}`),
+  cweImport: (payload: { file_name: string; content_base64: string; activate: boolean }) =>
+    post<{ version: CWECatalogVersion; active: boolean }>(`/cwe/import`, payload),
+  cweActivate: (id: number) => post<{ version: CWECatalogVersion; active: boolean }>(`/cwe/versions/${id}/activate`, {}),
+  cweUpdateCheck: () =>
+    post<{ ok: boolean; error?: string; version?: string; updated?: boolean }>(`/cwe/update/check`, {}),
   // Run a real "test" search with the given (or saved) config to verify it works.
   testWebSearch: (patch: {
     web_search_backend?: string;

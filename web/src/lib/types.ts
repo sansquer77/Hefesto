@@ -502,6 +502,12 @@ export interface Finding {
   verification_note?: string; // why the status was reached; empty when verified
   counterevidence?: string; // what was tested and did not work; optional, omitted when empty
   confidence_rationale?: string; // why the conclusion holds; optional, omitted when empty
+  cwe_ids?: string[]; // structured CWE assignments (0..N)
+  primary_cwe?: string; // optional primary code, member of cwe_ids
+  cwe_source?: string; // manual | agent
+  cwe_catalog_version?: string;
+  cwe_catalog_date?: string;
+  cwe_catalog_sha256?: string;
   id: string;
   finding_id?: string; // row id in the standalone findings table, the handle for status updates (may be missing for old in-task nodes)
   vulnclass: string;
@@ -962,6 +968,64 @@ export interface Settings {
   // Render limits of IM messages; 0 = no truncation. The backend answers 400 outside the bounds.
   notify_summary_max_runes?: number; // summary characters per finding, 0-4000, default 120
   notify_assets_max_shown?: number; // asset names listed per finding, 0-50, default 3
+  // Versioned local CWE catalog updater (off by default; manual/offline import always available).
+  cwe_update_enabled?: boolean;
+  cwe_update_cadence?: "monthly" | "weekly";
+  cwe_update_url?: string;
+  cwe_update_expected_sha256?: string;
+  cwe_update_last_check_at?: string;
+  cwe_update_last_success_at?: string;
+  cwe_update_last_error?: string;
+  cwe_update_last_result?: string;
+  cwe_update_last_version?: string;
+}
+
+// ---- CWE catalog ----
+export interface CWECatalogVersion {
+  id: number;
+  version: string;
+  release_date: string;
+  sha256: string;
+  source_name: string;
+  file_name: string;
+  entry_count: number;
+  is_active: boolean;
+  imported_at: string;
+  activated_at?: string;
+}
+
+export interface CWECatalogEntry {
+  cwe_id: string;
+  name: string;
+  description: string;
+  abstraction?: string;
+  status?: string;
+  related_weaknesses?: string[];
+}
+
+export interface CWEUpdateConfig {
+  cwe_update_enabled: boolean;
+  cwe_update_cadence: "monthly" | "weekly";
+  cwe_update_url: string;
+  cwe_update_expected_sha256: string;
+  cwe_update_last_check_at: string;
+  cwe_update_last_success_at: string;
+  cwe_update_last_error: string;
+  cwe_update_last_result: string;
+  cwe_update_last_version: string;
+}
+
+export interface CWECatalogResponse {
+  active: CWECatalogVersion | null;
+  versions: CWECatalogVersion[];
+  update: CWEUpdateConfig;
+}
+
+export interface CWESearchResponse {
+  active: CWECatalogVersion | null;
+  query: string;
+  count: number;
+  entries: CWECatalogEntry[];
 }
 
 // ---- Vulnerability IM push ----

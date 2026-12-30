@@ -46,9 +46,9 @@ const stagnationMinRepeats = 3
 
 func detectStagnation(done, findings []*db.Node) []map[string]any {
 	type dir struct {
-		firstID  int64
-		repeats  int
-		summary  string
+		firstID int64
+		repeats int
+		summary string
 	}
 	dirs := map[string]*dir{}
 	order := []string{}
@@ -549,7 +549,7 @@ func (t *ToolSet) graphOverviewData() map[string]any {
 	// with the data so no prompt-template change is needed on deployed installs.
 	if stale := detectStagnation(recentDone, vulnNodes); len(stale) > 0 {
 		out["stagnation_warning"] = map[string]any{
-			"directions": stale,
+			"directions":  stale,
 			"instruction": "these directions were dispatched repeatedly with zero findings produced since their first attempt — do NOT re-dispatch the same approach again; open a materially different direction, or judge the goal on the existing evidence instead of grinding",
 		}
 	}
@@ -1023,7 +1023,110 @@ func compactFinding(n *db.Node) map[string]any {
 	if sv, ok := p["severity"]; ok && sv != nil && sv != "" {
 		m["severity"] = sv
 	}
+	if cwes, ok := p["cwe_ids"]; ok && cwes != nil {
+		if arr, ok := cwes.([]any); ok && len(arr) > 0 {
+			m["cwe_ids"] = arr
+			if primary, ok := p["primary_cwe"]; ok && primary != nil && primary != "" {
+				m["primary_cwe"] = primary
+			}
+		}
+	}
 	return m
+}
+
+// searchCWECatalog lets agents shortlist CWE candidates from the local,
+// versioned catalog without dumping the whole catalog into prompts or trusting
+// model memory for validation.
+func (t *ToolSet) searchCWECatalog() actool.CoreTool {
+	return readTool(
+		"search_cwe_catalog",
+		"Search the local, versioned CWE catalog by CWE id or keywords (e.g. CWE-79, SQL injection, XSS). Returns compact candidate entries; use it to shortlist codes before passing cwe_ids to report_finding. It does not dump the whole catalog and never contacts the network.",
+		obj(map[string]any{
+			"query": str("CWE id or keywords describing the weakness (required, non-empty)"),
+			"limit": intp("maximum entries to return, default 10 (max 50)"),
+		}, "query"),
+		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
+			var a struct {
+				Query string `json:"query"`
+				Limit int    `json:"limit"`
+			}
+			_ = json.Unmarshal(in, &a)
+			query := strings.TrimSpace(a.Query)
+			if query == "" {
+				return actool.Errorf("query is required: pass a CWE id or keywords to shortlist candidates"), nil
+			}
+			if t.as == nil {
+				return actool.Errorf("CWE catalog is not available in this context; report the finding without CWE codes and let a human assign them manually"), nil
+			}
+			limit := a.Limit
+			if limit <= 0 {
+				limit = 10
+			}
+			if limit > 50 {
+				limit = 50
+			}
+			entries, active, err := t.as.SearchCWECatalog(query, limit)
+			if err != nil {
+				return actool.Errorf("CWE catalog search failed: " + err.Error()), nil
+			}
+			if active == nil {
+				return actool.Errorf("no active CWE catalog is available: import a catalog before assigning CWE codes; report the finding without CWE fields for manual classification"), nil
+			}
+			if entries == nil {
+				entries = []*db.CWECatalogEntry{}
+			}
+			return jsonResult(map[string]any{
+				"catalog": map[string]any{
+					"version":      active.Version,
+					"release_date": active.ReleaseDate,
+					"sha256":       active.SHA256,
+				},
+				"query":   query,
+				"count":   len(entries),
+				"entries": entries,
+			})
+		},
+	)
+}
+
+// resolveFindingCWEs validates an agent's optional CWE proposal against the
+// active local catalog. Proposals that are invalid, unverifiable, or marked
+// low-confidence are dropped with a warning so finding creation is never lost.
+func (t *ToolSet) resolveFindingCWEs(rawIDs []string, primary, confidence string) (ids []string, canonicalPrimary, source, version, date, sha, warning string) {
+	if len(rawIDs) == 0 && strings.TrimSpace(primary) == "" {
+		return nil, "", "", "", "", "", ""
+	}
+	conf := strings.ToLower(strings.TrimSpace(confidence))
+	if conf == "low" || (conf != "" && conf != "high" && conf != "medium") {
+		return nil, "", "", "", "", "", "CWE proposal discarded (low confidence); assignment requires human confirmation/manual review."
+	}
+	normalized, err := db.NormalizeCWEList(rawIDs)
+	if err != nil {
+		return nil, "", "", "", "", "", "CWE proposal discarded: " + err.Error() + "; assign manually after review."
+	}
+	if len(normalized) == 0 {
+		return nil, "", "", "", "", "", "CWE proposal discarded: primary_cwe was given without cwe_ids; assign manually after review."
+	}
+	if t.as == nil {
+		return nil, "", "", "", "", "", "CWE proposal discarded: local CWE catalog is unavailable; assign manually after importing a catalog."
+	}
+	validated, active, err := t.as.ValidateCWEs(normalized)
+	if err != nil {
+		return nil, "", "", "", "", "", "CWE proposal discarded: " + err.Error() + "; assign manually after review."
+	}
+	if active == nil {
+		return nil, "", "", "", "", "", "CWE proposal discarded: local CWE catalog is unavailable; assign manually after importing a catalog."
+	}
+	canonicalPrimary = ""
+	if strings.TrimSpace(primary) != "" {
+		p, perr := db.NormalizePrimaryCWE(validated, primary)
+		if perr != nil {
+			warning = "primary_cwe ignored: " + perr.Error() + "; keep cwe_ids and confirm the primary manually."
+		} else {
+			canonicalPrimary = p
+		}
+	}
+	return validated, canonicalPrimary, "agent", active.Version, active.ReleaseDate, active.SHA256, warning
 }
 
 func (t *ToolSet) listFindings() actool.CoreTool {
@@ -1390,11 +1493,17 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 			"items": obj(map[string]any{"traffic_id": str("a real traffic ID returned by traffic_search"), "role": map[string]any{"type": "string", "enum": []string{"baseline", "proof", "verification", "supporting"}}, "note": str("how this traffic supports the finding's conclusion")}, "traffic_id")},
 		"counterevidence":      str("optional: what you tested that did not work (variants, paths, or bypasses that were blocked or came back negative). Fill it when your confidence is not high; omitting it never blocks reporting."),
 		"confidence_rationale": str("optional: why the conclusion holds (which observation rules out the benign explanation). Fill it when your confidence is not high; omitting it never blocks reporting."),
+		"cwe_ids":              map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "optional: 0..N CWE identifiers for this finding (e.g. [\"CWE-79\"]). Use search_cwe_catalog to shortlist candidates from the local catalog; never guess from memory. Invalid or low-confidence codes are discarded for manual review and never block reporting."},
+		"primary_cwe":          str("optional: the primary CWE code for this finding; must be one of cwe_ids."),
+		"cwe_confidence":       str("optional: high|medium|low confidence in the CWE mapping. low confidence proposals are discarded and require manual review; omit CWE fields when unsure."),
 	}, "vulnclass", "severity", "summary"), func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 		var a struct {
 			VulnClass, Name, Severity, Summary, Evidence string
 			Counterevidence                              string            `json:"counterevidence"`
 			ConfidenceRationale                          string            `json:"confidence_rationale"`
+			CWEIDs                                       []string          `json:"cwe_ids"`
+			PrimaryCWE                                   string            `json:"primary_cwe"`
+			CWEConfidence                                string            `json:"cwe_confidence"`
 			IntentID                                     json.RawMessage   `json:"intent_id"`
 			AssetIDs                                     []json.RawMessage `json:"asset_ids"`
 			TrafficRefs                                  []db.TrafficRef   `json:"traffic_refs"`
@@ -1422,7 +1531,11 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		if err != nil {
 			return actool.Errorf(err.Error()), nil
 		}
-		input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: t.worker, AssetIDs: pidList(a.AssetIDs), Counterevidence: a.Counterevidence, ConfidenceRationale: a.ConfidenceRationale}
+		cweIDs, primaryCWE, cweSource, cweCatalogVersion, cweCatalogDate, cweCatalogSHA256, cweWarning := t.resolveFindingCWEs(a.CWEIDs, a.PrimaryCWE, a.CWEConfidence)
+		input := db.RecordFindingInput{
+			TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: t.worker, AssetIDs: pidList(a.AssetIDs), Counterevidence: a.Counterevidence, ConfidenceRationale: a.ConfidenceRationale,
+			CWEIDs: cweIDs, PrimaryCWE: primaryCWE, CWESource: cweSource, CWECatalogVersion: cweCatalogVersion, CWECatalogDate: cweCatalogDate, CWECatalogSHA256: cweCatalogSHA256,
+		}
 		var recorded *db.RecordedFinding
 		if t.findingRecorder != nil {
 			recorded, err = t.findingRecorder.Record(ctx, input, refs)
@@ -1453,7 +1566,8 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 			*db.RecordedFinding
 			EvidenceStatus string `json:"evidence_status"`
 			EvidenceNote   string `json:"evidence_note,omitempty"`
-		}{RecordedFinding: recorded, EvidenceStatus: "bound"}
+			CWEWarning     string `json:"cwe_warning,omitempty"`
+		}{RecordedFinding: recorded, EvidenceStatus: "bound", CWEWarning: cweWarning}
 		if len(recorded.Traffic.Bindings) == 0 {
 			result.EvidenceStatus = "not_bound"
 			result.EvidenceNote = "Finding saved without bound traffic. TCP/no-packet cases can proceed normally; if you already have verified HTTP traffic, bind it via the available bind_finding_traffic or the findings page before finishing the evidence handover. Do not create the finding again."
@@ -2219,7 +2333,7 @@ func (t *ToolSet) listWorkerTraces() actool.CoreTool {
 // PlannerTools is the read + intent-generation + goal-judgement tool set.
 func (t *ToolSet) PlannerTools() []actool.CoreTool {
 	return []actool.CoreTool{
-		t.graphOverview(), t.listFindings(), t.listFacts(), t.nodeDetail(),
+		t.graphOverview(), t.listFindings(), t.searchCWECatalog(), t.listFacts(), t.nodeDetail(),
 		// cold-digest §6.1: restore folded cold nodes (digest body → members → detail).
 		t.expandDigest(),
 		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.listGoals(), t.addIntent(), t.proveGoal(), t.goalMet(),

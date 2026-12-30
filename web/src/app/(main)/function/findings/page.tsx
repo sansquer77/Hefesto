@@ -674,7 +674,13 @@ export default function FindingsPage() {
         setEdit(null);
         return;
       }
-      setEdit({ name: f.name ?? "", vulnclass: f.vulnclass, severity: f.severity });
+      setEdit({
+        name: f.name ?? "",
+        vulnclass: f.vulnclass,
+        severity: f.severity,
+        cwe_ids: (f.cwe_ids ?? []).join(", "),
+        primary_cwe: f.primary_cwe ?? "",
+      });
       if (!f.finding_id || reports[key]) return;
       const fid = f.finding_id;
       setReports((r) => ({ ...r, [key]: { status: "loading", text: "" } }));
@@ -692,15 +698,32 @@ export default function FindingsPage() {
       if (!f.finding_id || !edit) return;
       setSaving(true);
       try {
+        const cweIDs = edit.cwe_ids
+          .split(/[,\s]+/)
+          .map((item) => item.trim())
+          .filter(Boolean);
         const updated = await api.updateFinding(f.finding_id, {
           name: edit.name.trim(),
           vulnclass: edit.vulnclass.trim(),
           severity: edit.severity,
+          cwe_ids: cweIDs,
+          primary_cwe: edit.primary_cwe.trim(),
         });
         setFindings((cur) =>
           cur.map((x) =>
             isSameFinding(x, f)
-              ? { ...x, name: updated.name, vulnclass: updated.vulnclass, severity: updated.severity }
+              ? {
+                  ...x,
+                  name: updated.name,
+                  vulnclass: updated.vulnclass,
+                  severity: updated.severity,
+                  cwe_ids: updated.cwe_ids ?? [],
+                  primary_cwe: updated.primary_cwe ?? "",
+                  cwe_source: updated.cwe_source ?? "",
+                  cwe_catalog_version: updated.cwe_catalog_version ?? "",
+                  cwe_catalog_date: updated.cwe_catalog_date ?? "",
+                  cwe_catalog_sha256: updated.cwe_catalog_sha256 ?? "",
+                }
               : x,
           ),
         );

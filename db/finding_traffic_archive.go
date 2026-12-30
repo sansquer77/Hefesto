@@ -80,6 +80,16 @@ func normalizeArchivedFindingVersions(raw json.RawMessage) (json.RawMessage, err
 				row[key] = 0
 			}
 		}
+		// Archives written before these optional columns existed omit them; fill the
+		// NOT NULL defaults so json_populate_recordset does not insert NULLs.
+		for _, key := range []string{"counterevidence", "confidence_rationale", "primary_cwe", "cwe_source", "cwe_catalog_version", "cwe_catalog_date", "cwe_catalog_sha256"} {
+			if row[key] == nil {
+				row[key] = ""
+			}
+		}
+		if row["cwe_ids"] == nil {
+			row["cwe_ids"] = []string{}
+		}
 	}
 	return json.Marshal(rows)
 }

@@ -330,6 +330,14 @@ type RecordFindingInput struct {
 	VulnClass, Name, Severity, Summary, Evidence, Worker string
 	Counterevidence, ConfidenceRationale                 string // optional; "" = not given
 	AssetIDs                                             []int64
+	// Optional structured CWE assignment, already validated by the caller
+	// against the active local catalog when non-empty.
+	CWEIDs            []string
+	PrimaryCWE        string
+	CWESource         string // manual | agent
+	CWECatalogVersion string
+	CWECatalogDate    string
+	CWECatalogSHA256  string
 }
 
 type RecordedFinding struct {
@@ -364,7 +372,29 @@ func RecordFindingTx(ctx context.Context, tx *sql.Tx, in RecordFindingInput, pre
 			return nil, errors.New("intent_id must be an intent of this task (intents of associated tasks are read-only)")
 		}
 	}
-	payload, _ := json.Marshal(map[string]any{"vulnclass": in.VulnClass, "name": in.Name, "severity": in.Severity, "summary": in.Summary, "evidence": map[string]any{"by": in.Worker, "poc": in.Evidence}})
+	cweIDs, err := NormalizeCWEList(in.CWEIDs)
+	if err != nil {
+		return nil, err
+	}
+	primaryCWE := ""
+	cweSource, cweCatalogVersion, cweCatalogDate, cweCatalogSHA := "", "", "", ""
+	if len(cweIDs) > 0 {
+		primaryCWE, err = NormalizePrimaryCWE(cweIDs, in.PrimaryCWE)
+		if err != nil {
+			return nil, err
+		}
+		cweSource, cweCatalogVersion, cweCatalogDate, cweCatalogSHA = in.CWESource, in.CWECatalogVersion, in.CWECatalogDate, in.CWECatalogSHA256
+	}
+	payloadMap := map[string]any{"vulnclass": in.VulnClass, "name": in.Name, "severity": in.Severity, "summary": in.Summary, "evidence": map[string]any{"by": in.Worker, "poc": in.Evidence}}
+	if len(cweIDs) > 0 {
+		payloadMap["cwe_ids"] = cweIDs
+		payloadMap["primary_cwe"] = primaryCWE
+		payloadMap["cwe_source"] = cweSource
+		payloadMap["cwe_catalog_version"] = cweCatalogVersion
+		payloadMap["cwe_catalog_date"] = cweCatalogDate
+		payloadMap["cwe_catalog_sha256"] = cweCatalogSHA
+	}
+	payload, _ := json.Marshal(payloadMap)
 	out := &RecordedFinding{}
 	if err := tx.QueryRow(`INSERT INTO exploration_nodes(exploration_id,kind,payload,priority,state,origin)
 VALUES($1,'finding',$2,9,'confirmed',$3) RETURNING id`, in.ExplorationID, string(payload), in.Worker).Scan(&out.NodeID); err != nil {
@@ -385,8 +415,11 @@ VALUES($1,'finding',$2,9,'confirmed',$3) RETURNING id`, in.ExplorationID, string
 		assets = []int64{}
 	}
 	raw, _ := json.Marshal(assets)
-	if err := tx.QueryRow(`INSERT INTO findings(task_id,node_id,vulnclass,name,severity,summary,evidence,worker,asset_ids,counterevidence,confidence_rationale)
-VALUES(NULLIF($1,0),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, in.TaskID, out.NodeID, in.VulnClass, in.Name, in.Severity, in.Summary, in.Evidence, in.Worker, string(raw), in.Counterevidence, in.ConfidenceRationale).Scan(&out.FindingID); err != nil {
+	if err := tx.QueryRow(`INSERT INTO findings(task_id,node_id,vulnclass,name,severity,summary,evidence,worker,asset_ids,counterevidence,confidence_rationale,
+cwe_ids,primary_cwe,cwe_source,cwe_catalog_version,cwe_catalog_date,cwe_catalog_sha256)
+VALUES(NULLIF($1,0),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::text[],$13,$14,$15,$16,$17) RETURNING id`,
+		in.TaskID, out.NodeID, in.VulnClass, in.Name, in.Severity, in.Summary, in.Evidence, in.Worker, string(raw), in.Counterevidence, in.ConfidenceRationale,
+		marshalStringArray(cweIDs), primaryCWE, cweSource, cweCatalogVersion, cweCatalogDate, cweCatalogSHA).Scan(&out.FindingID); err != nil {
 		return nil, err
 	}
 	// Register a push event in the **same transaction**: committing guarantees
@@ -408,7 +441,6 @@ VALUES(NULLIF($1,0),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, in.TaskID, o
 	if err := AddFindingTrafficTx(tx, out.FindingID, prepared); err != nil {
 		return nil, err
 	}
-	var err error
 	out.Traffic, err = FindingTrafficTx(tx, out.FindingID)
 	return out, err
 }

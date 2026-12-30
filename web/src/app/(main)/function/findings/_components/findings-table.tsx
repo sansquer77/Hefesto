@@ -95,11 +95,13 @@ export function VerificationBadge({ finding }: { finding: Pick<Finding, "verific
 
 export const UNASSIGNED_TASK = "__unassigned__";
 
-// Inline edit buffer: the expanded row's name/category/severity.
+// Inline edit buffer: the expanded row's name/category/severity/CWE assignment.
 export interface FindingEdit {
   name: string;
   vulnclass: string;
   severity: Severity;
+  cwe_ids: string; // comma/space-separated CWE ids in the edit buffer
+  primary_cwe: string;
 }
 
 export type FindingReport = { status: "loading" | "done" | "error"; text: string };
@@ -206,6 +208,7 @@ export function FindingsTable({
           const rowKey = findingRowKey(f);
           const open = expandedKey === rowKey;
           const retest = f.finding_id ? activeRetests[f.finding_id] : undefined;
+          const cweCodes = f.cwe_ids ?? [];
           return (
             <React.Fragment key={rowKey}>
               <TableRow
@@ -255,6 +258,12 @@ export function FindingsTable({
                     <div className="flex flex-wrap items-center gap-1">
                       <Badge variant="outline">Traffic evidence: {f.traffic_count ?? 0}</Badge>
                       <VerificationBadge finding={f} />
+                      {cweCodes.map((code) => (
+                        <Badge key={code} variant={code === f.primary_cwe ? "default" : "outline"}>
+                          {code}
+                          {code === f.primary_cwe ? " · primary" : ""}
+                        </Badge>
+                      ))}
                     </div>
                   </div>
                 </TableCell>
@@ -392,6 +401,22 @@ export function FindingsTable({
                               placeholder="e.g. SQL Injection"
                             />
                           </div>
+                          <div className="flex min-w-[12rem] flex-1 flex-col gap-1">
+                            <Label className="text-xs text-muted-foreground">CWE IDs</Label>
+                            <Input
+                              value={edit.cwe_ids}
+                              onChange={(e) => onEditChange((s) => (s ? { ...s, cwe_ids: e.target.value } : s))}
+                              placeholder="Optional, comma-separated, e.g. CWE-79, CWE-89"
+                            />
+                          </div>
+                          <div className="flex min-w-[9rem] flex-col gap-1">
+                            <Label className="text-xs text-muted-foreground">Primary CWE</Label>
+                            <Input
+                              value={edit.primary_cwe}
+                              onChange={(e) => onEditChange((s) => (s ? { ...s, primary_cwe: e.target.value } : s))}
+                              placeholder="Optional, e.g. CWE-79"
+                            />
+                          </div>
                           <div className="flex flex-col gap-1">
                             <Label className="text-xs text-muted-foreground">Severity</Label>
                             <Select
@@ -422,6 +447,18 @@ export function FindingsTable({
                           <span>
                             · Type:
                             <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{f.vulnclass}</code>
+                          </span>
+                        )}
+                        {cweCodes.length > 0 && (
+                          <span>
+                            · CWE:
+                            {cweCodes.map((code) => (
+                              <code key={code} className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono">
+                                {code}
+                                {code === f.primary_cwe ? " (primary)" : ""}
+                              </code>
+                            ))}
+                            {f.cwe_source && <span className="ml-1">({f.cwe_source})</span>}
                           </span>
                         )}
                         {f.param_id && <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{f.param_id}</code>}
